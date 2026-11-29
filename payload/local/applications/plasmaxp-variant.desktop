@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Windows XP: appearance
+Name[pl]=Windows XP: wygląd
+Comment=Choose Luna (blue) or Zune (black) and light or dark applications
+Comment[pl]=Wybór: Luna (niebieski) albo Zune (czarny) oraz jasne albo ciemne aplikacje
+Icon=preferences-desktop-color
+Exec=@BIN@/xp-variant --choose
+Categories=Settings;DesktopSettings;
+Keywords=xp;windows;luna;zune;dark;ciemny;motyw;wygląd;

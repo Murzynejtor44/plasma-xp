@@ -1,0 +1,662 @@
+#!/usr/bin/env python3
+"""Plasma XP - instaluje oryginalne zasoby Windows XP (gotowe pliki z sieci).
+
+Źródło: projekt rozniak/xfce-winxp-tc (GitHub). Kod tamtego projektu jest na GPL-2.0,
+a grafiki, dźwięki i czcionki to oryginalne pliki Windows XP (C) Microsoft Corp.
+Pliki trafiają tylko do katalogu domowego użytkownika, do prywatnego użytku.
+
+Użycie:  xp-assets            pobiera (raz, do ~/.cache/plasma-xp) i instaluje wszystko
+"""
+import configparser
+import os
+import re
+import shutil
+import zipfile
+import hashlib
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+from pathlib import Path
+
+SHA = "5adad1c4f54003680e327e33a20690469423a1dd"
+URL = f"https://codeload.github.com/rozniak/xfce-winxp-tc/tar.gz/{SHA}"
+
+HOME = Path.home()
+DATA = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share"))
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "plasma-xp"
+RES = DATA / "plasma-xp" / "res"
+
+WANTED = (
+    "fonts/ttf/", "icons/luna/", "cursors/with-shadow/standard/", "sounds/",
+    "wallpapers/common/", "wallpapers/pro/brand.jpg", "themes/luna/blue/Resources/",
+    "themes/luna/blue/xfwm4/", "themes/zune/Resources/", "themes/zune/xfwm4/", "base/logonui/src/res/", "base/bootvid/res/",
+    "base/bootvid/src/whistler.script",
+)
+
+
+def say(msg):
+    print(f"    ✓ {msg}", flush=True)
+
+
+def warn(msg):
+    print(f"    ! {msg}", flush=True)
+
+
+def fetch():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    tgz = CACHE / f"xptc-{SHA}.tar.gz"
+    if not tgz.exists() or tgz.stat().st_size < 1_000_000:
+        print("    … pobieranie oryginalnych zasobów XP (ok. 20 MB)", flush=True)
+        tmp = tgz.with_suffix(".part")
+        with urllib.request.urlopen(URL, timeout=120) as r, open(tmp, "wb") as f:
+            shutil.copyfileobj(r, f)
+        tmp.rename(tgz)
+    return tgz
+
+
+def extract(tgz, dest):
+    with tarfile.open(tgz) as tar:
+        members = []
+        for m in tar.getmembers():
+            rel = m.name.split("/", 1)[1] if "/" in m.name else ""
+            if rel and any(rel.startswith(w) for w in WANTED):
+                m.name = rel
+                members.append(m)
+        tar.extractall(dest, members=members, filter="data")
+    return Path(dest)
+
+
+def fresh(path):
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+    path.mkdir(parents=True)
+    return path
+
+
+def read_mappings(path):
+    for line in path.read_text().splitlines():
+        if "-->" in line:
+            name, _, res = line.partition("-->")
+            yield name.strip(), res.strip()
+
+
+# ------------------------------------------------------------------ czcionki
+def install_fonts(src):
+    out = fresh(DATA / "fonts" / "plasma-xp")
+    n = 0
+    for f in (src / "fonts/ttf").glob("*.ttf"):
+        shutil.copy2(f, out / f.name)
+        n += 1
+    subprocess.run(["fc-cache", "-f", str(out)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    say(f"czcionki XP ({n}: Tahoma, Trebuchet MS, Franklin Gothic, Lucida Console...)")
+
+
+# ------------------------------------------------------------------ ikony
+# Ikony XP z odpowiednikami, których nie ma w mapowaniu xfce-winxp-tc. Powiadomienie o aktualizacjach
+# (Discover: update-low/update-high/system-reboot-update) - w XP SP2 "Aktualizacje automatyczne"
+# pokazywały w zasobniku żółtą tarczę (secure_warn), brak aktualizacji - zielona (secure_safe).
+EXTRA_ICON_MAPPINGS = [
+    ("status/update-low", "secure_warn"), ("status/update-high", "secure_warn"),
+    ("status/system-reboot-update", "secure_warn"), ("status/update-none", "secure_safe"),
+]
+
+
+# Moduły Ustawień systemowych (i Centrum informacji) -> ikony apletów Panelu sterowania XP, tylko
+# gotowe grafiki XP. Nazwy ikon modułów z metadanych wtyczek Plasmy 6.8 (plasma/kcms/**.so, "Icon").
+# Zasoby xfce-winxp-tc (icons/luna/res):
+CPL_RES = {
+    "applications-all": "folder_programs", "preferences-desktop-theme-global": "control_appearance",
+    "preferences-desktop-plasma-theme": "control_appearance",
+    "preferences-desktop-theme-applications": "control_appearance", "preferences-desktop-user": "personal",
+    "preferences-security": "secure_safe", "preferences-security-firewall": "secure_safe",
+    "preferences-system-disks": "drive_disk", "preferences-smart-status": "drive_disk",
+    "preferences-desktop-touchscreen": "tablet_pc", "preferences-system-login": "logoff",
+    "preferences-desktop-search": "search", "plasma-search": "search", "preferences-desktop-baloo": "folder_search",
+    "preferences-web-browser-shortcuts": "net_search", "preferences-desktop-notification-bell": "control_notifications",
+    "preferences-desktop-filetype-association": "open_with", "preferences-desktop-display-randr": "control_display",
+    "preferences-desktop-thunderbolt": "hardware", "hwinfo": "hardware", "cpu": "hardware_pcb",
+    "preferences-devices-cpu": "hardware_pcb", "memory": "hardware_pcb", "network-card": "net_lan",
+    "preferences-devices-printer": "printer", "preferences-system-bluetooth": "bluetooth",
+    "preferences-desktop-gaming": "gamepad", "preferences-desktop-keyboard-shortcut": "keyboard_shortcuts",
+    "preferences-online-accounts": "people", "smartphone": "phone", "preferences-system-network-proxy": "net_internet",
+    "preferences-desktop-touchpad": "mouse", "preferences-desktop-cursors": "mouse", "kwalletmanager": "keys",
+    "preferences-system-network-remote": "net_remote", "preferences-system-network-sharing": "folder_shared",
+    "preferences-system-session-services": "settings", "preferences-system-splash": "screensaver",
+    "krunner": "run", "xorg": "monitor", "wayland": "monitor",
+    # kategorie programów (Discover, edytor menu). W menu Start XP grupy programów zawsze mają ikonę
+    # folderu (rysuje ją org.plasmaxp.start), a B00merang dał ten folder prawie wszystkim kategoriom.
+    "applications-games": "gamepad", "applications-internet": "net_internet", "applications-development": "cli",
+    "applications-system": "computer", "applications-graphics": "file_bmp", "applications-office": "file_rtf",
+    "applications-utilities": "file_txt", "applications-accessories": "file_txt",
+}
+# Ikony XP z projektu B00merang (nazwa ikony w tamtym motywie). Pulpity wirtualne i przełączanie
+# okien w XP dawały PowerToys (Virtual Desktop Manager, Alt-Tab Replacement).
+CPL_ALIASES = {
+    "preferences-desktop-animations": "cs-desktop-effects", "preferences-desktop-effects": "cs-desktop-effects",
+    "preferences-desktop-display-color": "cs-color", "preferences-desktop-color": "cs-color",
+    "preferences-desktop-sound": "multimedia-volume-control", "preferences-desktop-multimedia": "multimedia-volume-control",
+    "preferences-desktop-tablet": "cs-tablet", "preferences-system-time": "time-admin",
+    "preferences-desktop-user-password": "system-lock-screen", "preferences-system-power-management": "cs-power",
+    "preferences-system-users": "system-users", "ktip": "sysinfo", "preferences-desktop-virtual": "Powertoy",
+    "preferences-system-tabbox": "Powertoy", "preferences-system-windows-actions": "preferences-system-windows",
+    "preferences-desktop-theme-windowdecorations": "preferences-system-windows", "kwin": "preferences-system-windows",
+    "applications-science": "accessories-calculator", "applications-education": "accessories-dictionary",
+}
+
+
+def add_aliases(out, aliases):
+    """Dodatkowe nazwy istniejących ikon XP: dowiązanie obok każdego pliku ikony docelowej (wszystkie
+    rozmiary). Nazw, które motyw już ma, nie zmienia."""
+    dirs = [out / sub for sub in theme_dirs(out) if (out / sub).is_dir()]
+    own = {f.stem for d in dirs for f in d.iterdir()}
+    n = 0
+    for alias, target in aliases.items():
+        if alias in own:
+            continue
+        for d in dirs:
+            for ext in (".png", ".svg"):
+                if (d / f"{target}{ext}").exists() and not (d / f"{alias}{ext}").is_symlink():
+                    (d / f"{alias}{ext}").symlink_to(f"{target}{ext}")
+                    n += 1
+    return n
+
+
+def icon_inherits():
+    """Motywy zapasowe dla brakujących ikon XP: Breeze w trybie jasnym aplikacji, Breeze Dark w ciemnym
+    (programy KDE i tak przekolorowują Breeze, ale programy GTK biorą kolory wprost z pliku)."""
+    mode = DATA / "plasma-xp" / "appmode"
+    base = "breeze-dark" if mode.exists() and mode.read_text().strip() == "dark" else "breeze"
+    extra = ",Adwaita" if Path("/usr/share/icons/Adwaita/index.theme").exists() else ""
+    return f"{base}{extra},hicolor"
+
+
+# KIconTheme (kicontheme.cpp, KIconThemeDir) pomija katalogi z nieznanym Context=, a GTK go nie sprawdza.
+# W xfce-winxp-tc ikony typów plików mają "Mimetypes" (KDE wymaga "MimeTypes"), ikony stanu 16 px
+# literówkę "Satus", a symboliczne przyciski okien "UI"; w B00merang ikony powiadomień "Notifications".
+# Bez poprawki programy KDE w ogóle nie widziały tych ikon XP.
+CONTEXT_FIX = {"Mimetypes": "MimeTypes", "Satus": "Status", "Notifications": "Status", "UI": "Actions"}
+
+
+def write_icon_theme_header(path, lines, inherits, name=None):
+    """[Icon Theme] z własnym Inherits i FollowsColorScheme=true. Bez tego klucza w GŁÓWNYM motywie
+    KIconLoader nie koloruje ikon SVG według schematu kolorów (kiconloader.cpp, createIconImage), więc
+    zapasowe ikony Breeze zostają ciemne (#232629) - czarne w zasobniku i niewidoczne na ciemnym tle."""
+    out = []
+    for line in lines:
+        if line.startswith(("Inherits=", "FollowsColorScheme=")):
+            continue
+        if name and line.startswith("Name="):
+            line = f"Name={name}"
+        if line.startswith("Context="):
+            context = line.split("=", 1)[1].strip()
+            line = "Context=" + CONTEXT_FIX.get(context, context)
+        out.append(line)
+        if line.strip() == "[Icon Theme]":
+            out += [f"Inherits={inherits}", "FollowsColorScheme=true"]
+    path.write_text("\n".join(out) + "\n")
+
+
+def recolorable_svg(text):
+    """Jednokolorowa ikona XP (czarne wypełnienie) z arkuszem kolorów KDE - w ciemnym trybie jest jasna.
+    Grafika zostaje ta sama, zmienia się tylko kolor wypełnienia (GTK koloruje "-symbolic" samo)."""
+    text = text.replace("fill:#000000", "fill:currentColor")
+    text = re.sub(r"<(rect|path|circle|ellipse|polygon)\b", r'<\1 class="ColorScheme-Text"', text)
+    style = '<style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#000000; }</style>'
+    return re.sub(r"(<svg\b[^>]*>)", lambda m: m.group(1) + style, text, count=1)
+
+
+def theme_dirs(theme_dir):
+    """Katalogi motywu, które KIconTheme uznaje (z rozmiarem i znanym Context=): {podkatalog: sekcja}."""
+    cp = configparser.ConfigParser(interpolation=None, strict=False)
+    cp.optionxform = str
+    cp.read(theme_dir / "index.theme", encoding="utf-8")
+    if not cp.has_section("Icon Theme"):
+        return {}
+    valid = {"Devices", "MimeTypes", "Applications", "Actions", "Animations", "Categories", "Emblems", "Emotes",
+             "International", "Places", "Status"}
+    out = {}
+    for sub in (d.strip() for d in cp["Icon Theme"].get("Directories", "").split(",")):
+        if sub and cp.has_section(sub) and cp[sub].get("Context", "") in valid and cp[sub].get("Size", "0") != "0":
+            out[sub] = dict(cp[sub])
+    return out
+
+
+def icon_kind(sub):
+    """Rodzaj ikony z nazwy katalogu (16x16/actions, scalable/places, actions/22 -> actions)."""
+    kinds = {"actions", "animations", "applets", "apps", "categories", "devices", "emblems", "emotes",
+             "mimetypes", "places", "preferences", "status"}
+    for part in sub.split("/"):
+        if part in kinds:
+            return part
+        if part == "notifications":
+            return "status"
+        if part == "ui":
+            return "actions"
+    return sub
+
+
+MEDIA_TYPES = {"text", "application", "image", "audio", "inode", "video", "message", "model", "multipart",
+               "x-content", "x-epoc"}
+
+
+def xp_fallback(themes, name):
+    """Która ikona XP odpowie na nazwę - jak KIconLoaderPrivate::findMatchingIcon (kiconloader.cpp):
+    motyw po motywie, w każdym nazwa skracana po myślnikach, "-symbolic" także bez przyrostka."""
+    generic, symbolic = name.endswith("-x-generic"), name.endswith("-symbolic")
+    for names in themes:
+        cur = name
+        while cur:
+            if cur in names:
+                return cur, names[cur]
+            if generic:
+                break
+            if symbolic:
+                cur = cur[:-len("-symbolic")]
+                if cur in names:
+                    return cur, names[cur]
+            i = cur.rfind("-")
+            if i > 1:
+                cur = cur[:i]
+                if cur.endswith("-x"):
+                    cur = cur[:-2]
+                if symbolic:
+                    cur += "-symbolic"
+            elif cur in MEDIA_TYPES:
+                cur, generic = cur + "-x-generic", True
+            else:
+                break
+    return None
+
+
+def pin_breeze_names(out, xp_dirs):
+    """KIconLoader skraca nazwę ikony po myślnikach w każdym motywie po kolei, więc krótsza ikona XP
+    zajmuje miejsce dokładnej ikony Breeze: "system" zamiast "system-shutdown", typ pliku "draw" zamiast
+    narzędzia "draw-arrow" w Spectacle, "application-x-generic" zamiast przycisku menu "application-menu",
+    "battery" zamiast poziomów naładowania. Gdy ikona XP jest innego rodzaju (inny katalog) niż dokładna
+    ikona Breeze, motyw dostaje pod tą nazwą dowiązanie do ikony Breeze (zwykłe dopasowania XP, np.
+    "help-contents" -> pomoc XP, zostają)."""
+    bdir = Path("/usr/share/icons") / icon_inherits().split(",")[0]
+    bsections = theme_dirs(bdir)
+    if not bsections:
+        return 0
+    themes = []
+    for d in xp_dirs:
+        names = {}
+        for sub in theme_dirs(d):
+            if (d / sub).is_dir():
+                for f in (d / sub).iterdir():
+                    if f.suffix in (".png", ".svg", ".svgz", ".xpm") and f.exists():
+                        names.setdefault(f.stem, icon_kind(sub))
+        themes.append(names)
+    used, pinned = [], set()
+    for sub, section in bsections.items():
+        if not (bdir / sub).is_dir():
+            continue
+        kind = icon_kind(sub)
+        made = False
+        for f in (bdir / sub).iterdir():
+            if f.suffix != ".svg" or not f.exists() or any(f.stem in names for names in themes):
+                continue
+            hit = xp_fallback(themes, f.stem)
+            if hit and hit[1] != kind:
+                dest = out / "breeze" / sub / f.name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.symlink_to(f)
+                pinned.add(f.stem)
+                made = True
+        if made:
+            used.append((f"breeze/{sub}", section))
+    add_theme_dirs(out, used)
+    return len(pinned)
+
+
+def add_theme_dirs(out, used):
+    """Dopisuje katalogi [(podkatalog, sekcja)] do Directories= i jako sekcje w index.theme."""
+    if not used:
+        return
+    text = (out / "index.theme").read_text()
+    text = re.sub(r"^Directories=(.*)$", lambda m: m.group(0) + "," + ",".join(d for d, _ in used),
+                  text, count=1, flags=re.M)
+    text += "".join(f"\n[{d}]\n" + "".join(f"{k}={v}\n" for k, v in sec.items()) for d, sec in used)
+    (out / "index.theme").write_text(text)
+
+
+def merge_theme(out, other, prefix, skip=()):
+    """Dołącza (dowiązaniami) ikony drugiego motywu XP, których nazw nie ma w pierwszym. Osobno
+    dziedziczony motyw nie wystarcza: KIconLoader skraca nazwę już w pierwszym motywie, więc np. ogólna
+    ikona "system" z Luna-XP wygrywała z dokładną ikoną XP "system-lock-screen" z B00merang."""
+    own = set()
+    for sub in theme_dirs(out):
+        if (out / sub).is_dir():
+            own.update(f.stem for f in (out / sub).iterdir())
+    used, n = [], 0
+    for sub, section in theme_dirs(other).items():
+        if not (other / sub).is_dir():
+            continue
+        made = False
+        for f in (other / sub).iterdir():
+            if f.suffix in (".png", ".svg", ".svgz", ".xpm") and f.exists() and f.stem not in own \
+                    and f.stem.removesuffix("-symbolic") not in skip:
+                dest = out / prefix / sub / f.name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if not dest.exists():
+                    dest.symlink_to(f)
+                    n += 1
+                made = True
+        if made:
+            used.append((f"{prefix}/{sub}", section))
+    add_theme_dirs(out, used)
+    return n
+
+
+def install_icons(src):
+    luna = src / "icons/luna"
+    out = fresh(DATA / "icons" / "Luna-XP")
+    shutil.copytree(luna / "res", out / "res")
+    write_icon_theme_header(out / "index.theme", (luna / "index.theme").read_text().splitlines(),
+                            f"Windows-XP,{icon_inherits()}", name="Luna XP")
+    # ikony projektu B00merang (install.sh) - ten sam zapasowy motyw
+    b00 = DATA / "icons" / "Windows-XP" / "index.theme"
+    if b00.exists():
+        write_icon_theme_header(b00, b00.read_text().splitlines(), icon_inherits())
+    sizes = [p.name for p in (luna / "res").glob("*x*") if p.is_dir()]
+    n = 0
+    cpl = [(f"apps/{name}", res) for name, res in CPL_RES.items()]
+    for name, res in list(read_mappings(luna / "mappings")) + EXTRA_ICON_MAPPINGS + cpl:
+        if name.endswith("-symbolic"):
+            svg = luna / "res" / "svg" / f"{res}.svg"
+            dest = out / "symbolic" / f"{name}.svg"
+            if svg.exists() and not dest.exists():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(recolorable_svg(svg.read_text(encoding="utf-8")), encoding="utf-8")
+            continue
+        for size in sizes:
+            if not (luna / "res" / size / f"{res}.png").exists():
+                continue
+            link = out / size / f"{name}.png"
+            link.parent.mkdir(parents=True, exist_ok=True)
+            if not link.exists() and not link.is_symlink():
+                link.symlink_to(Path("../..") / "res" / size / f"{res}.png")
+                n += 1
+    add_symbolic_aliases(out)
+    merged = merge_theme(out, b00.parent, "b00merang", skip=set(CPL_ALIASES)) if b00.exists() else 0
+    add_aliases(out, CPL_ALIASES)
+    pinned = pin_breeze_names(out, [out])
+    # listy dla zasobnika (org.plasmaxp.traystart). Kolorowe ikony XP: Luna-XP i Windows-XP
+    # (B00merang, także jego "-symbolic" są kolorowe)
+    names = sorted({p.stem for p in out.glob("*x*/*/*.png")} | {p.stem for p in out.glob("b00merang/*/*/*")})
+    tray_code = DATA / "plasma/plasmoids/org.plasmaxp.traystart/contents/code"
+    if tray_code.is_dir():
+        (tray_code / "xpicons.js").write_text(
+            "// Wygenerowane przez xp-assets.\n.pragma library\n\n"
+            "// ikony z kolorowym odpowiednikiem XP (PNG, nie są przekolorowywane)\nvar colored = {\n"
+            + "".join(f'    "{x}": true,\n' for x in names) + "};\n\n"
+            "// jednokolorowe ikony Breeze (nazwy bez \"-symbolic\"), które KIconLoader koloruje paletą\n"
+            "var recolorable = {\n" + "".join(f'    "{x}": true,\n' for x in breeze_monochrome()) + "};\n",
+            encoding="utf-8")
+    say(f"ikony Windows XP Luna ({n} + {merged} z B00merang, z Breeze w miejsce niepasujących skrótów: {pinned})")
+
+
+# ------------------------------------------------------------------ kursory
+def breeze_monochrome():
+    """Nazwy ikon, które Breeze ma w wersji jednokolorowej: "-symbolic" albo ikony stanu (status)."""
+    base = Path("/usr/share/icons/breeze")
+    names = set()
+    for f in base.glob("*/*/*.svg"):
+        stem = f.name[:-4]
+        if stem.endswith("-symbolic"):
+            names.add(stem[:-len("-symbolic")])
+        elif f.parent.parent.name == "status" and f.parent.name in ("16", "22", "24"):
+            names.add(stem)
+    return sorted(names)
+
+
+def add_symbolic_aliases(theme):
+    """Zasobnik Plasmy prosi o ikony "-symbolic" (jednokolorowe). XP miał kolorowe ikony,
+    więc tam, gdzie motyw ma ikonę XP, "-symbolic" wskazuje na nią (PNG nie jest przekolorowany)."""
+    extra = {"klipper": "edit-paste", "device-notifier": "drive-removable-media",
+             "kdeconnect-tray": "phone", "network-wired-activated": "network-wired"}
+    for d in theme.glob("*x*/*"):
+        if not d.is_dir():
+            continue
+        names = {p.stem for p in d.glob("*.png")}
+        for name in list(names):
+            if not name.endswith("-symbolic") and f"{name}-symbolic" not in names:
+                (d / f"{name}-symbolic.png").symlink_to(f"{name}.png")
+        for alias, base in extra.items():
+            if base in names and f"{alias}-symbolic" not in names and not (d / f"{alias}-symbolic.png").exists():
+                (d / f"{alias}-symbolic.png").symlink_to(f"{base}.png")
+
+
+def fix_unlisted_app_icons():
+    """Ikony programów zainstalowane tylko w rozmiarze, którego nie ma w index.theme motywu hicolor (np.
+    Fluxer od 26.10.2026 ma wyłącznie 1024x1024, a hicolor-icon-theme 0.17 kończy się na 512x512). KIconTheme
+    czyta tylko katalogi wymienione w Directories=, więc taki program nie ma ikony nigdzie (menu, pasek,
+    okno) - także z Breeze. Dowiązanie w ~/.local/share/icons/hicolor/512x512/apps to naprawia."""
+    system = Path("/usr/share/icons/hicolor")
+    listed = set(theme_dirs(system))
+    if not listed:
+        return 0
+    bases = [system, Path("/usr/local/share/icons/hicolor"), DATA / "icons" / "hicolor"]
+    out = DATA / "icons" / "hicolor" / "512x512" / "apps"
+    n = 0
+    for base in bases[:2]:
+        for f in sorted(base.glob("*/apps/*")):
+            if f.suffix not in (".png", ".svg") or f.parent.relative_to(base).as_posix() in listed:
+                continue
+            if any((b / d / f"{f.stem}{ext}").exists() for b in bases for d in listed if d.endswith("/apps")
+                   for ext in (".png", ".svg")):
+                continue
+            out.mkdir(parents=True, exist_ok=True)
+            if not (out / f.name).is_symlink():
+                (out / f.name).symlink_to(f)
+                n += 1
+    return n
+
+
+def install_cursors(src):
+    std = src / "cursors/with-shadow/standard"
+    if not shutil.which("xcursorgen"):
+        warn("brak programu xcursorgen (pakiet x11-apps) - pomijam kursory XP")
+        return False
+    out = fresh(DATA / "icons" / "XP-Cursors")
+    res = out / "cursors" / "res"
+    res.mkdir(parents=True)
+    for cfg in sorted((std / "cfg").glob("*.cfg")):
+        subprocess.run(["xcursorgen", "-p", str(std / "res"), str(cfg), str(res / cfg.stem)], check=True)
+    for name, target in read_mappings(std / "mappings"):
+        link = out / "cursors" / name
+        if not link.exists() and not link.is_symlink() and (res / target).exists():
+            link.symlink_to(Path("res") / target)
+    (out / "index.theme").write_text("[Icon Theme]\nName=XP Cursors\nComment=Windows XP (wskaźniki z cieniem)\n"
+                                     "Inherits=breeze_cursors\n")
+    say("kursory Windows XP")
+    return True
+
+
+# ------------------------------------------------------------------ dźwięki
+def install_sounds(src):
+    snd = src / "sounds"
+    out = fresh(DATA / "sounds" / "WindowsXP")
+    stereo = out / "stereo"
+    shutil.copytree(snd / "res", stereo / "res")
+    extra = [("service-login", "logon"), ("service-logout", "logoff"), ("message-attention", "notify"),
+             ("dialog-warning-auth", "error"), ("dialog-error-serious", "critical-stop"),
+             ("dialog-error-critical", "critical-stop"), ("device-added", "hardware-insert"),
+             ("device-removed", "hardware-removed"), ("power-plug", "hardware-insert"),
+             ("power-unplug", "hardware-removed"), ("completion-fail", "hardware-fail"),
+             ("completion-success", "print-complete"), ("outcome-success", "print-complete"),
+             ("bell", "ding"), ("button-pressed", "start"), ("menu-click", "menu-command")]
+    for name, res in list(read_mappings(snd / "mappings")) + extra:
+        link = stereo / f"{name}.wav"
+        if not link.exists() and not link.is_symlink() and (stereo / "res" / f"{res}.wav").exists():
+            link.symlink_to(Path("res") / f"{res}.wav")
+    (out / "index.theme").write_text("[Sound Theme]\nName=Windows XP\nComment=Dźwięki systemu Windows XP\n"
+                                     "Inherits=ocean,freedesktop\nDirectories=stereo\n\n[stereo]\nOutputProfile=stereo\n")
+    say("dźwięki Windows XP")
+
+
+# ------------------------------------------------------------------ tapety
+WALLPAPER_NAMES = {
+    "bliss": "Bliss", "azul": "Azul", "autumn": "Autumn", "ascent": "Ascent", "crystal": "Crystal",
+    "follow": "Follow", "friend": "Friend", "home": "Home", "moon": "Moon flower", "peace": "Peace",
+    "power": "Power", "purplef": "Purple flower", "radiance": "Radiance", "redmoon": "Red moon desert",
+    "ripple": "Ripple", "stoneh": "Stonehenge", "tulips": "Tulips", "vortec": "Vortec space", "wind": "Wind",
+}
+
+
+def install_wallpapers(src):
+    out = fresh(DATA / "wallpapers" / "Windows XP")
+    for f in (src / "wallpapers/common").glob("*.jpg"):
+        shutil.copy2(f, out / f"{WALLPAPER_NAMES.get(f.stem, f.stem)}.jpg")
+    brand = src / "wallpapers/pro/brand.jpg"
+    if brand.exists():
+        shutil.copy2(brand, out / "Windows XP.jpg")
+    say("tapety Windows XP (Bliss, Azul, Autumn...)")
+
+
+# Bliss w wysokiej rozdzielczości: oficjalna kolekcja Microsoft Design "Nostalgic"
+# (4089x2726, ten sam obraz w nowej, ostrej wersji). Sprawdzamy sumę samego zdjęcia.
+BLISS_HD_URL = "https://microsoft.design/wp-content/uploads/2025/08/microsoft_nostalgic.zip"
+BLISS_HD_MEMBER = "Microsoft_Nostalgic_Windows_Wallpaper_4k.jpg"
+BLISS_HD_SHA256 = "8f9a38bfc0f5670eb8d92e92539719c1086abee4313930f4ad1fd1e7ad6d305e"
+
+
+def install_bliss_hd():
+    out = DATA / "wallpapers" / "Windows XP"
+    zpath = CACHE / "microsoft_nostalgic.zip"
+    try:
+        data = None
+        if zpath.exists():
+            with zipfile.ZipFile(zpath) as z:
+                data = z.read(BLISS_HD_MEMBER)
+        if data is None or hashlib.sha256(data).hexdigest() != BLISS_HD_SHA256:
+            print("    … pobieranie Bliss w wysokiej rozdzielczości (ok. 23 MB)", flush=True)
+            tmp = zpath.with_suffix(".part")
+            with urllib.request.urlopen(BLISS_HD_URL, timeout=300) as r, open(tmp, "wb") as f:
+                shutil.copyfileobj(r, f)
+            with zipfile.ZipFile(tmp) as z:
+                data = z.read(BLISS_HD_MEMBER)
+            if hashlib.sha256(data).hexdigest() != BLISS_HD_SHA256:
+                tmp.unlink()
+                raise ValueError("inna suma kontrolna pliku")
+            tmp.rename(zpath)
+    except Exception as e:  # brak sieci albo Microsoft zmienił plik
+        warn(f"Bliss w HD niedostępny ({e}) - zostaje oryginał 800x600")
+        return
+    # to nowa wersja zrobiona przez Microsoft, nie oryginał z XP - osobny plik do wyboru,
+    # domyślną tapetą zostaje oryginalny Bliss.jpg z XP (800x600)
+    (out / "Bliss (Microsoft remake 4K).jpg").write_bytes(data)
+    say("Bliss - nowa wersja Microsoft Design 4K (osobny plik, oryginał zostaje domyślny)")
+
+
+# ------------------------------------------------------------------ grafiki interfejsu
+PACKAGE_RES = {
+    "plasma/plasmoids/org.plasmaxp.start/contents/images/xp": [
+        "start_button_body", "start_button_border", "start_button_hover_body", "start_button_hover_border",
+        "start_button_press_body", "start_button_press_border", "start_flag", "start_userpane_body",
+        "start_userpane_border", "start_programs_border", "start_places_border", "start_logoffpane_body",
+        "start_logoffpane_border", "start_menu_item", "all_programs_arrow", "all_programs_arrow_hover",
+        "logoff_button", "logoff_button_hover", "shutdown_button", "shutdown_button_hover", "user_tile_border"],
+    "plasma/plasmoids/org.plasmaxp.taskbar/contents/images/xp": [
+        "taskband_button_body", "taskband_button_border", "taskband_button_hover_body",
+        "taskband_button_hover_border", "taskband_button_press_body", "taskband_button_press_border",
+        "taskband_button_press_hover_body", "taskband_button_press_hover_border",
+        # strzałki przewijania, gdy okna nie mieszczą się na pasku
+        "scrollbar_vert_button", "scrollbar_vert_button_border", "scrollbar_vert_button_hover",
+        "scrollbar_vert_button_hover_border", "scrollbar_vert_button_press", "scrollbar_vert_button_press_border",
+        "scrollbar_vert_button_inactive", "scrollbar_vert_button_inactive_border", "scrollbar_up_glyph",
+        "scrollbar_up_glyph_inactive", "scrollbar_down_glyph", "scrollbar_down_glyph_inactive"],
+    "plasma/plasmoids/org.plasmaxp.traystart/contents/images/xp": ["taskband_tray_horz"],
+    "plasma/plasmoids/org.plasmaxp.clock/contents/images/xp": ["taskband_tray_horz"],
+}
+GINA = ["gina_flag"] + [f"gina_{b}_button{s}" for b in ("standby", "shutdown", "restart", "log_off", "switch_user")
+                        for s in ("", "_hover", "_press", "_inactive")]
+
+
+def install_ui_res(src):
+    # wariant kolorystyczny (xp-variant): luna = niebieski, zune = czarny
+    variant = (DATA / "plasma-xp" / "variant").read_text().strip() if (DATA / "plasma-xp" / "variant").exists() else "luna"
+    theme = src / ("themes/zune" if variant == "zune" else "themes/luna/blue")
+    luna = theme / "Resources"
+    logon = src / "base/logonui/src/res"
+    xfwm = theme / "xfwm4"
+    fresh(RES)
+    # wspólny zbiór (używany też przez część systemową: SDDM i Plymouth)
+    for sub, files in (("gina", [luna / f"{g}.png" for g in GINA]),
+                       ("logon", list(logon.glob("*.png"))),
+                       ("xfwm4", list(xfwm.glob("*.png")))):
+        d = RES / sub
+        d.mkdir(parents=True)
+        for f in files:
+            if f.exists():
+                shutil.copy2(f, d / f.name)
+    boot = RES / "bootvid"
+    boot.mkdir()
+    bootres = src / "base/bootvid/res"
+    for name, dst in (("splshclt.png", "splash.png"), ("chunkpro.png", "chunks.png"), ("skupro.png", "sku.png")):
+        shutil.copy2(bootres / name, boot / dst)
+    shutil.copy2(src / "base/bootvid/src/whistler.script", boot / "plasma-xp.script")
+    shutil.copy2(logon / "userpic.png", DATA / "plasma-xp" / "userpic.png")
+
+    # kopie w pakietach QML (ścieżki względne "images/xp/...")
+    for rel, names in PACKAGE_RES.items():
+        d = DATA / rel
+        if d.parent.parent.exists():   # katalog contents/ zainstalowanego pakietu
+            fresh(d)
+            for n in names:
+                if (luna / f"{n}.png").exists():
+                    shutil.copy2(luna / f"{n}.png", d / f"{n}.png")
+            if "start" in rel:
+                shutil.copy2(logon / "userpic.png", d / "userpic.png")
+    shell = DATA / "plasma/shells/org.plasmaxp.desktop/contents"
+    for sub in ("logout", "lockscreen"):
+        if (shell / sub).exists():
+            d = fresh(shell / sub / "images" / "xp")
+            for f in list((RES / "gina").glob("*.png")) + list((RES / "logon").glob("*.png")):
+                shutil.copy2(f, d / f.name)
+    welcome = DATA / "plasma/wallpapers/org.plasmaxp.welcome/contents/ui"
+    if welcome.exists():
+        d = fresh(welcome / "images" / "xp")
+        for f in (RES / "logon").glob("*.png"):
+            shutil.copy2(f, d / f.name)
+    splash = DATA / "plasma/look-and-feel/org.plasmaxp.luna.desktop/contents/splash"
+    if splash.exists():
+        d = fresh(splash / "images" / "xp")
+        for f in (RES / "logon").glob("*.png"):
+            shutil.copy2(f, d / f.name)
+    deco = DATA / "kwin/decorations/kwin4_decoration_qml_luna/contents/ui"
+    if deco.exists():
+        d = fresh(deco / "images" / "xp")
+        for f in (RES / "xfwm4").glob("*.png"):
+            shutil.copy2(f, d / f.name)
+    say("oryginalne grafiki paska zadań, menu Start, okien i ekranów")
+
+
+def main():
+    try:
+        tgz = fetch()
+    except Exception as e:  # brak sieci
+        warn(f"nie udało się pobrać zasobów XP: {e}")
+        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        src = extract(tgz, tmp)
+        install_fonts(src)
+        install_icons(src)
+        install_cursors(src)
+        install_sounds(src)
+        install_wallpapers(src)
+        install_bliss_hd()
+        install_ui_res(src)
+    fixed = fix_unlisted_app_icons()
+    if fixed:
+        say(f"ikony programów spoza rozmiarów hicolor ({fixed}, np. Fluxer)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

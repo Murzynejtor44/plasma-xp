@@ -1,0 +1,199 @@
+#!/bin/bash
+# =============================================================================
+#  Plasma XP - wygląd. Dwa niezależne wybory:
+#    motyw:            luna (niebieski, domyślny) | zune (czarny motyw Zune, Microsoft 2006)
+#    aplikacje:        light (jasne, kolory XP)   | dark (ciemne - tryb ciemny programów)
+#
+#    xp-variant luna dark     dowolna kolejność, można podać tylko jedno
+#    xp-variant --choose      okienko wyboru (skrót "Windows XP: wygląd" w menu)
+#    xp-variant               pokaż obecny wybór
+#
+#  Motyw zmienia oryginalne grafiki (przycisk Start, menu Start, pasek, zasobnik, ramki okien),
+#  tło paska i kolory menu Start (kolory Zune wg xfce-winxp-tc themes/zune).
+#  Tryb aplikacji zmienia schemat kolorów (programy KDE/Qt i okienka Plasmy), motyw GTK
+#  i preferencję jasny/ciemny (przeglądarki i programy Electron).
+# =============================================================================
+set -uo pipefail
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+STATE="$DATA/plasma-xp"
+BIN="$HOME/.local/bin"
+THEME="$DATA/plasma/desktoptheme/LunaXP"
+LANG_XP="$(cat "$STATE/lang" 2>/dev/null || echo pl)"
+msg() { if [ "$LANG_XP" = en ]; then echo "$2"; else echo "$1"; fi; }
+
+[ -d "$STATE" ] || { msg "Plasma XP nie jest zainstalowana." "Plasma XP is not installed." >&2; exit 1; }
+old_variant="$(cat "$STATE/variant" 2>/dev/null || echo luna)"
+old_mode="$(cat "$STATE/appmode" 2>/dev/null || echo light)"
+variant="$old_variant"
+mode="$old_mode"
+
+choose() {
+    command -v kdialog >/dev/null || { msg "Brak programu kdialog." "kdialog is missing." >&2; exit 1; }
+    local cur="$variant-$mode" pick on
+    on() { [ "$1" = "$cur" ] && echo on || echo off; }
+    pick="$(kdialog --title "Windows XP" --radiolist "$(msg "Wybierz wygląd:" "Choose the look:")" \
+        luna-light "$(msg "Luna (niebieski) + jasne aplikacje" "Luna (blue) + light applications")" "$(on luna-light)" \
+        luna-dark "$(msg "Luna (niebieski) + ciemne aplikacje" "Luna (blue) + dark applications")" "$(on luna-dark)" \
+        zune-light "$(msg "Zune (czarny) + jasne aplikacje" "Zune (black) + light applications")" "$(on zune-light)" \
+        zune-dark "$(msg "Zune (czarny) + ciemne aplikacje" "Zune (black) + dark applications")" "$(on zune-dark)")" || exit 0
+    variant="${pick%-*}"
+    mode="${pick#*-}"
+}
+
+[ $# -eq 0 ] && { echo "$variant $mode"; exit 0; }
+for a in "$@"; do
+    case "$a" in
+        luna|zune) variant="$a" ;;
+        light|dark) mode="$a" ;;
+        --choose) choose ;;
+        --apply) ;;   # zastosuj zapisany wybór ponownie (instalator)
+        *) echo "użycie: xp-variant [luna|zune] [light|dark] | --choose" >&2; exit 2 ;;
+    esac
+done
+
+# Uruchomiony z menu działa w grupie procesów plasmashell, który restartujemy na końcu -
+# przenieś się do osobnej usługi systemd (jak xp-toggle).
+if [ -z "${XP_VARIANT_DETACHED:-}" ] && grep -q 'plasma-plasmashell' /proc/self/cgroup 2>/dev/null \
+        && command -v systemd-run >/dev/null; then
+    exec systemd-run --user --quiet --collect --setenv=XP_VARIANT_DETACHED=1 "$(readlink -f "$0")" "$variant" "$mode"
+fi
+
+echo "$variant" > "$STATE/variant"
+echo "$mode" > "$STATE/appmode"
+
+# ---------------------------------------------------------------- motyw powłoki
+# oryginalne grafiki wybranego motywu (xp-assets czyta plik variant) i lista ikon zasobnika;
+# xp-assets zapisuje też motyw ikon (zapasowe ikony z Breeze albo z Breeze Dark - wg trybu aplikacji)
+icons_before="$(cat "$DATA/icons/Luna-XP/index.theme" 2>/dev/null)"
+python3 "$BIN/xp-assets" >/dev/null || echo "xp-variant: xp-assets zgłosił błąd" >&2
+while IFS= read -r -d '' f; do
+    sed -i "s/^var variant = \".*\";/var variant = \"$variant\";/" "$f"
+done < <(find "$DATA/plasma" -path '*plasmaxp*' -name strings.js -print0 2>/dev/null)
+src="$STATE/variants/$variant/panel-background.svg"
+if [ -f "$src" ]; then
+    for t in "$THEME" "$DATA/plasma/desktoptheme/LunaXPDark"; do
+        for d in widgets opaque/widgets translucent/widgets solid/widgets; do
+            [ -d "$t/$d" ] && cp "$src" "$t/$d/panel-background.svg"
+        done
+    done
+fi
+
+# ---------------------------------------------------------------- okienka Plasmy
+# Tryb jasny: motyw LunaXP (okienka, podpowiedzi i przyciski w stylu XP). Tryb ciemny: LunaXPDark -
+# sam pasek XP, resztę Plasma bierze z Breeze, który ciemnieje razem ze schematem kolorów.
+if [ "$mode" = dark ] && [ -d "$DATA/plasma/desktoptheme/LunaXPDark" ]; then
+    plasma_theme=LunaXPDark
+else
+    plasma_theme=LunaXP
+fi
+rm -f "$CACHE"/plasma_theme_LunaXP*.kcache "$CACHE"/plasma-svgelements-LunaXP* "$CACHE"/ksvg-elements
+plasma-apply-desktoptheme "$plasma_theme" >/dev/null 2>&1
+
+# ---------------------------------------------------------------- schemat kolorów
+CS="$DATA/color-schemes"
+mkdir -p "$CS"
+case "$variant-$mode" in
+    luna-light) scheme=LunaXP ;;
+    zune-light) scheme=ZuneXP ;;
+    luna-dark)  scheme=LunaXPDark ;;
+    zune-dark)  scheme=ZuneXPDark ;;
+esac
+# ZuneXP = LunaXP z kolorami Zune; wersje ciemne = Breeze Dark z akcentem motywu
+python3 - "$CS" "$scheme" <<'PY'
+import configparser, os, sys
+cs_dir, scheme = sys.argv[1], sys.argv[2]
+if scheme == "LunaXP":
+    sys.exit(0)
+base = os.path.join(cs_dir, "LunaXP.colors") if scheme == "ZuneXP" else "/usr/share/color-schemes/BreezeDark.colors"
+if not os.path.exists(base):
+    sys.exit(1)
+cp = configparser.ConfigParser(interpolation=None, strict=False)
+cp.optionxform = str
+cp.read(base, encoding="utf-8")
+def put(group, **kv):
+    if not cp.has_section(group):
+        cp.add_section(group)
+    for k, v in kv.items():
+        cp.set(group, k, v)
+names = {"ZuneXP": "Zune XP", "LunaXPDark": "Luna XP (ciemny)", "ZuneXPDark": "Zune XP (ciemny)"}
+put("General", Name=names[scheme], ColorScheme=scheme)
+for key in [k for k in cp["General"] if k.startswith("Name[")]:
+    cp.remove_option("General", key)   # przetłumaczone nazwy schematu bazowego (np. "Breeze Dark")
+groups = ("Colors:Window", "Colors:Button", "Colors:View", "Colors:Complementary", "Colors:Header", "Colors:Tooltip")
+if scheme == "ZuneXP":
+    # themes/zune/scheme: THREED_OBJECTS_BG #E2E2E2, SELECTED_ITEMS #BEBEBE/#000000, tytuły #343434-#747474
+    for g in ("Colors:Window", "Colors:Button"):
+        put(g, BackgroundNormal="226,226,226", BackgroundAlternate="212,208,200")
+    put("Colors:Selection", BackgroundNormal="190,190,190", BackgroundAlternate="212,212,212", ForegroundNormal="0,0,0")
+    accent = "190,190,190"
+    put("WM", activeBackground="52,52,52", activeBlend="116,116,116", activeForeground="255,255,255",
+        inactiveBackground="116,116,116", inactiveBlend="160,160,160", inactiveForeground="244,244,244")
+elif scheme == "LunaXPDark":
+    # zaznaczenie i akcent jak w Luna (SELECTED_ITEMS_BG #316AC5)
+    accent = "49,106,197"
+    put("Colors:Selection", BackgroundNormal=accent, ForegroundNormal="255,255,255")
+else:
+    # ZuneXPDark: zaznaczenie jak w Zune (#BEBEBE, czarny tekst)
+    accent = "190,190,190"
+    put("Colors:Selection", BackgroundNormal=accent, BackgroundAlternate="140,140,140", ForegroundNormal="0,0,0",
+        ForegroundActive="0,0,0", ForegroundLink="0,0,0", ForegroundVisited="0,0,0")
+put("Colors:Selection", DecorationFocus=accent, DecorationHover=accent)
+for g in groups:
+    if cp.has_section(g):
+        put(g, DecorationFocus=accent, DecorationHover=accent)
+with open(os.path.join(cs_dir, scheme + ".colors"), "w", encoding="utf-8") as f:
+    cp.write(f, space_around_delimiters=False)
+PY
+plasma-apply-colorscheme "$scheme" >/dev/null 2>&1
+
+# ---------------------------------------------------------------- GTK i preferencja ciemna
+if [ "$mode" = dark ]; then
+    gtk_theme=Breeze-Dark; prefer=true
+else
+    gtk_theme="Windows XP Luna"; prefer=false
+    [ -d "$DATA/themes/Windows XP Luna" ] || [ -d /usr/share/themes/"Windows XP Luna" ] || gtk_theme=Breeze
+fi
+# Motyw GTK zmienia się dopiero przy następnym logowaniu: zmiana na żywo wysypuje działające
+# programy GTK (xp-toggle gtk-theme, kolejka plasma-xp-gtk-pending). Ciemną preferencję
+# (color-scheme) Plasma ustawia sama po zmianie schematu kolorów powyżej.
+XP_TOGGLE_QUIET=1 "$BIN/xp-toggle" gtk-theme "$gtk_theme" "$prefer"
+
+# ---------------------------------------------------------------- ikony
+# Programy wczytują zmieniony motyw ikon dopiero po zmianie motywu ikon. Narzędzie Plasmy (to samo,
+# którego używają Ustawienia) czyści pamięć podręczną ikon i powiadamia programy - Breeze i z powrotem.
+if [ "$(cat "$DATA/icons/Luna-XP/index.theme" 2>/dev/null)" != "$icons_before" ] \
+        && [ "$(kreadconfig6 --file kdeglobals --group Icons --key Theme)" = Luna-XP ]; then
+    changeicons="$(ls /usr/lib/*/libexec/plasma-changeicons /usr/libexec/plasma-changeicons 2>/dev/null | head -1)"
+    if [ -n "$changeicons" ]; then
+        "$changeicons" breeze >/dev/null 2>&1
+        "$changeicons" Luna-XP >/dev/null 2>&1
+    fi
+fi
+
+# ---------------------------------------------------------------- ramki okien (tylko zmiana motywu)
+theme="$(kreadconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme)"
+if [ "$variant" != "$old_variant" ] && [ "$theme" = kwin4_decoration_qml_luna ]; then
+    # KWin wczytuje grafiki dekoracji ponownie dopiero po zmianie biblioteki dekoracji
+    lib="$(kreadconfig6 --file kwinrc --group org.kde.kdecoration2 --key library)"
+    kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key library org.kde.breeze
+    qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+    sleep 1
+    kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key library "${lib:-org.kde.kwin.aurorae}"
+    qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+fi
+
+# ---------------------------------------------------------------- panel z nowymi grafikami
+if systemctl --user is-active --quiet plasma-plasmashell.service; then
+    systemctl --user restart plasma-plasmashell.service
+    sleep 4
+    # KWin potrafi zostawić "ducha" zamkniętego panelu - przeładowanie efektów zamykania okien
+    loaded="$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadedEffects 2>/dev/null)"
+    for e in scale fade glide squash slidingpopups fadingpopups login logout; do
+        grep -qx "$e" <<< "$loaded" && qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect "$e" >/dev/null 2>&1
+    done
+    qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+fi
+msg "Wygląd: $variant, aplikacje: $([ "$mode" = dark ] && echo ciemne || echo jasne)$([ -d "$DATA/plasma-xp-gtk-pending" ] && echo " (programy GTK - po ponownym zalogowaniu)")" \
+    "Look: $variant, applications: $mode$([ -d "$DATA/plasma-xp-gtk-pending" ] && echo " (GTK apps - after logging in again)")"

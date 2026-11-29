@@ -1,0 +1,91 @@
+#!/bin/bash
+# Plasma XP - import oryginalnych dźwięków, tapet i czcionek z WŁASNEJ kopii Windows XP.
+#
+#   xp-import /media/dysk_xp/WINDOWS     (katalog WINDOWS z zainstalowanego XP)
+#   xp-import ~/kopia_xp                 (dowolny katalog z plikami .wav/.jpg/.ttf z XP)
+#   xp-import WindowsXP.iso              (płyta instalacyjna - próba rozpakowania I386)
+#
+# Pliki są kopiowane tylko do Twojego katalogu domowego, do prywatnego użytku.
+set -uo pipefail
+src="${1:-}"
+[ -n "$src" ] && [ -e "$src" ] || { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+SND="$DATA/sounds/WindowsXP/stereo"
+tmp=""
+cleanup() { [ -n "$tmp" ] && rm -rf "$tmp"; }
+trap cleanup EXIT
+
+if [ -f "$src" ] && [[ "${src,,}" == *.iso ]]; then
+    command -v 7z >/dev/null || { echo "Do obrazów ISO potrzebny jest 7z (sudo apt install p7zip-full)"; exit 1; }
+    tmp="$(mktemp -d)"
+    echo "Rozpakowywanie I386 z $src ..."
+    7z x -y -o"$tmp/iso" "$src" 'I386/*' >/dev/null 2>&1
+    mkdir -p "$tmp/x"
+    for f in "$tmp"/iso/I386/*.{WA_,BM_,JP_,TT_,wa_,bm_,jp_,tt_}; do
+        [ -f "$f" ] && 7z e -y -o"$tmp/x" "$f" >/dev/null 2>&1
+    done
+    cp "$tmp"/iso/I386/*.{WAV,wav,JPG,jpg,BMP,bmp,TTF,ttf} "$tmp/x/" 2>/dev/null
+    src="$tmp/x"
+fi
+
+found() { find "$src" -type f -iname "$1" -print -quit 2>/dev/null; }
+
+n=0
+mkdir -p "$SND/.generated"
+map_sound() {   # map_sound "nazwa pliku XP" nazwa-w-motywie...
+    local file target f
+    file="$(found "$1")"; shift
+    [ -n "$file" ] || return
+    for target in "$@"; do
+        for f in "$SND/$target".oga "$SND/$target".ogg; do
+            [ -f "$f" ] && mv -f "$f" "$SND/.generated/"
+        done
+        cp -f "$file" "$SND/$target.wav"
+        n=$((n + 1))
+    done
+}
+map_sound "Windows XP Startup.wav" desktop-login
+map_sound "Windows XP Logoff Sound.wav" desktop-logout service-logout
+map_sound "Windows XP Logon Sound.wav" service-login
+map_sound "Windows XP Ding.wav" bell-window-system bell dialog-question audio-volume-change
+map_sound "Windows XP Error.wav" dialog-error
+map_sound "Windows XP Critical Stop.wav" dialog-error-critical dialog-error-serious
+map_sound "Windows XP Exclamation.wav" dialog-warning dialog-warning-auth
+map_sound "Windows XP Balloon.wav" dialog-information
+map_sound "Windows XP Notify.wav" message-new-instant message-new-email message-attention
+map_sound "Windows XP Hardware Insert.wav" device-added power-plug
+map_sound "Windows XP Hardware Remove.wav" device-removed power-unplug
+map_sound "Windows XP Hardware Fail.wav" completion-fail
+map_sound "Windows XP Print complete.wav" completion-success outcome-success
+map_sound "recycle.wav" trash-empty
+map_sound "Windows XP Battery Low.wav" battery-low
+map_sound "Windows XP Battery Critical.wav" battery-caution
+map_sound "Windows XP Menu Command.wav" menu-click button-pressed
+echo "Dźwięki: $n"
+
+# tapety
+wp="$DATA/wallpapers/XP-Original"
+w=0
+while IFS= read -r -d '' f; do
+    mkdir -p "$wp"; cp -f "$f" "$wp/"; w=$((w + 1))
+done < <(find "$src" -type f \( -ipath '*wallpaper*' -o -iname 'bliss.*' -o -iname 'azul.*' -o -iname 'autumn.*' \) \
+          \( -iname '*.jpg' -o -iname '*.bmp' \) -print0 2>/dev/null)
+echo "Tapety: $w"
+bliss="$(find "$wp" -iname 'bliss.*' -print -quit 2>/dev/null)"
+if [ -n "$bliss" ] && command -v plasma-apply-wallpaperimage >/dev/null; then
+    plasma-apply-wallpaperimage "$bliss" >/dev/null 2>&1 && echo "Ustawiono tapetę Bliss"
+fi
+
+# czcionki
+fd="$DATA/fonts/plasma-xp-original"
+c=0
+for name in tahoma.ttf tahomabd.ttf trebuc.ttf trebucbd.ttf trebucit.ttf trebucbi.ttf framd.ttf framdit.ttf \
+            lucon.ttf micross.ttf verdana.ttf verdanab.ttf; do
+    f="$(found "$name")"
+    [ -n "$f" ] || continue
+    mkdir -p "$fd"; cp -f "$f" "$fd/"; c=$((c + 1))
+done
+[ "$c" -gt 0 ] && fc-cache -f "$fd" >/dev/null 2>&1
+echo "Czcionki: $c"
+
+[ $((n + w + c)) -gt 0 ] || echo "Nie znaleziono plików XP w: $1"

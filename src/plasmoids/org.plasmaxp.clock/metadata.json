@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Plasma XP" }],
+        "Category": "Date and Time",
+        "Description": "Zegar obszaru powiadomień w stylu Windows XP",
+        "Description[pl]": "Zegar obszaru powiadomień w stylu Windows XP",
+        "Icon": "preferences-system-time",
+        "Id": "org.plasmaxp.clock",
+        "License": "GPL-2.0+",
+        "Name": "XP Zegar",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,21 @@
+#!/bin/bash
+# Plasma XP - odtwarza dźwięk z motywu WindowsXP:  xp-sound <nazwa> [--wait]
+name="${1:-}"
+[ -n "$name" ] || exit 0
+[ "$(kreadconfig6 --file kdeglobals --group Sounds --key Enable 2>/dev/null)" = "false" ] && exit 0
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/sounds/WindowsXP/stereo"
+f=""
+for ext in wav oga ogg; do
+    [ -f "$dir/$name.$ext" ] && { f="$dir/$name.$ext"; break; }
+done
+[ -n "$f" ] || exit 0
+if command -v pw-play >/dev/null; then cmd=(pw-play "$f")
+elif command -v paplay >/dev/null; then cmd=(paplay "$f")
+elif command -v ffplay >/dev/null; then cmd=(ffplay -nodisp -autoexit -loglevel quiet "$f")
+else exit 0
+fi
+if [ "${2:-}" = "--wait" ]; then
+    timeout 8 "${cmd[@]}" >/dev/null 2>&1
+else
+    setsid -f "${cmd[@]}" >/dev/null 2>&1 </dev/null
+fi

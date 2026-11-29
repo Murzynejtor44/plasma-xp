@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="50" viewBox="0 0 60 50">
+<defs>
+<linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="30"><stop offset="0.0000" stop-color="#1f2f86"/>
+<stop offset="0.0300" stop-color="#3165c4"/>
+<stop offset="0.0600" stop-color="#3682e5"/>
+<stop offset="0.1000" stop-color="#4490e6"/>
+<stop offset="0.1200" stop-color="#3883e5"/>
+<stop offset="0.1500" stop-color="#2b71e0"/>
+<stop offset="0.1800" stop-color="#2663da"/>
+<stop offset="0.2000" stop-color="#235bd6"/>
+<stop offset="0.2300" stop-color="#2258d5"/>
+<stop offset="0.3800" stop-color="#2157d6"/>
+<stop offset="0.5400" stop-color="#245ddb"/>
+<stop offset="0.8600" stop-color="#2562df"/>
+<stop offset="0.8900" stop-color="#245fdc"/>
+<stop offset="0.9200" stop-color="#2158d4"/>
+<stop offset="0.9500" stop-color="#1d4ec0"/>
+<stop offset="0.9800" stop-color="#1941a5"/>
+<stop offset="1.0000" stop-color="#1941a5"/></linearGradient>
+</defs>
+<g id="topleft" transform="translate(0,0)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="url(#g1)"/></g>
+<g id="topright" transform="translate(39,0)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="url(#g1)"/></g>
+<g id="bottomleft" transform="translate(0,29)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="url(#g1)"/></g>
+<g id="bottomright" transform="translate(39,29)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="url(#g1)"/></g>
+<g id="top"><rect x="1" y="0" width="38" height="1" fill="none"/><rect x="1" y="0" width="38" height="1" fill="url(#g1)"/></g>
+<g id="bottom"><rect x="1" y="29" width="38" height="1" fill="none"/><rect x="1" y="29" width="38" height="1" fill="url(#g1)"/></g>
+<g id="left"><rect x="0" y="1" width="1" height="28" fill="none"/><rect x="0" y="1" width="1" height="28" fill="url(#g1)"/></g>
+<g id="right"><rect x="39" y="1" width="1" height="28" fill="none"/><rect x="39" y="1" width="1" height="28" fill="url(#g1)"/></g>
+<rect id="center" x="1" y="1" width="38" height="28" fill="url(#g1)"/>
+<rect id="hint-top-margin" x="0" y="34" width="1" height="1e-08" fill="none"/>
+<rect id="hint-bottom-margin" x="2" y="34" width="1" height="1e-08" fill="none"/>
+<rect id="hint-left-margin" x="4" y="34" width="1e-08" height="1" fill="none"/>
+<rect id="hint-right-margin" x="6" y="34" width="1e-08" height="1" fill="none"/>
+</svg>

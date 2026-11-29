@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=Windows XP: on / off
+Name[pl]=Windows XP: włącz / wyłącz
+Comment=Switch between the Windows XP look and your regular Plasma desktop
+Comment[pl]=Przełącza między wyglądem Windows XP a zwykłym pulpitem Plasmy
+Icon=preferences-desktop-theme-global
+Exec=@BIN@/xp-toggle
+Categories=Settings;DesktopSettings;
+Keywords=xp;windows;luna;theme;motyw;wygląd;plasma;
+Actions=on;off;
+
+[Desktop Action on]
+Name=Turn Windows XP on
+Name[pl]=Włącz Windows XP
+Exec=@BIN@/xp-toggle on
+
+[Desktop Action off]
+Name=Turn Windows XP off
+Name[pl]=Wyłącz Windows XP
+Exec=@BIN@/xp-toggle off

@@ -1,0 +1,16 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Plasma XP"
+            }
+        ],
+        "Category": "",
+        "Description": "Windows XP Luna - tryb ciemny",
+        "Id": "LunaXPDark",
+        "License": "GPL",
+        "Name": "Luna XP (ciemny)",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

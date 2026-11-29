@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Plasma XP" }],
+        "Category": "Miscellaneous",
+        "Description": "Jasnoniebieskie tło obszaru powiadomień XP. Umieść tuż przed zasobnikiem systemowym.",
+        "Description[pl]": "Jasnoniebieskie tło obszaru powiadomień XP. Umieść tuż przed zasobnikiem systemowym.",
+        "Icon": "preferences-desktop-color",
+        "Id": "org.plasmaxp.traystart",
+        "License": "GPL-2.0+",
+        "Name": "XP Tło zasobnika",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,11 @@
+# Plasma XP - "Wiersz polecenia": zwykły bash z monitem w stylu cmd.exe
+[ -f ~/.bashrc ] && . ~/.bashrc
+__xp_prompt() {
+    local p="${PWD/#$HOME/\\Documents and Settings\\$USER}"
+    p="${p//\//\\}"
+    PS1="C:${p}> "
+}
+PROMPT_COMMAND=__xp_prompt
+echo "Plasma XP [Wersja 5.1.2600]"
+echo "(C) Copyright 1985-2001 społeczność KDE i Ty."
+echo

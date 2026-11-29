@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [{ "Name": "Plasma XP" }],
+        "Category": "",
+        "Description": "Windows XP welcome screen background (for the Plasma Login screen)",
+        "Description[pl]": "Tło ekranu powitalnego Windows XP (do ekranu logowania Plasma Login)",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "org.plasmaxp.welcome",
+        "License": "GPL-2.0+",
+        "Name": "Windows XP welcome screen",
+        "Name[pl]": "Ekran powitalny Windows XP",
+        "Version": "1.0"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}

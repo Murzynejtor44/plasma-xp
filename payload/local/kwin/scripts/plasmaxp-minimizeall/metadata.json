@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "Plasma XP" }],
+        "Description": "Win+M minimizes all windows, Win+Shift+M undoes it (like Windows XP)",
+        "Description[pl]": "Win+M minimalizuje wszystkie okna, Win+Shift+M to cofa (jak w Windows XP)",
+        "Icon": "preferences-system-windows",
+        "Id": "plasmaxp-minimizeall",
+        "License": "GPL-2.0+",
+        "Name": "Windows XP: minimize all",
+        "Name[pl]": "Windows XP: minimalizuj wszystko"
+    },
+    "X-Plasma-API": "javascript"
+}

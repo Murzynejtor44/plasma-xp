@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  xp-arrange cascade|tileh|tilev [identyfikator okna...]
+#  „Kaskadowo”, „Sąsiadująco poziomo” i „Sąsiadująco pionowo” z menu paska zadań XP.
+#  Bez identyfikatorów: niezminimalizowane okna bieżącego pulpitu na aktywnym ekranie.
+#  Z identyfikatorami (okna grupy na pasku zadań): tylko te okna, zminimalizowane wracają.
+#  XP_ARRANGE_DRY=1 - nic nie zmienia, tylko wypisuje plan do dziennika (journalctl --user).
+#  Działa przez jednorazowy skrypt KWin.
+# =============================================================================
+set -u
+mode="${1:-}"
+shift 2>/dev/null
+case "$mode" in
+    cascade|tileh|tilev) ;;
+    *) echo "użycie: xp-arrange cascade|tileh|tilev [id-okna...]" >&2; exit 2 ;;
+esac
+ids=""
+for i in "$@"; do
+    i="${i//[^A-Za-z0-9\{\}-]/}"
+    [ -n "$i" ] && ids+="\"$i\","
+done
+dry=0
+[ "${XP_ARRANGE_DRY:-0}" = 1 ] && dry=1
+
+js="$(mktemp --suffix=.js "${XDG_RUNTIME_DIR:-/tmp}/xp-arrange.XXXXXX")" || exit 1
+trap 'rm -f "$js"' EXIT
+name="plasmaxp-arrange-$$"
+printf 'const MODE = "%s", IDS = [%s], DRY = %s;\n' "$mode" "${ids%,}" "$dry" > "$js"
+cat >> "$js" <<'EOF'
+const desk = workspace.currentDesktop;
+const screen = workspace.activeScreen;
+const area = workspace.clientArea(KWin.MaximizeArea, screen, desk);
+function onDesk(w) {
+    return w.onAllDesktops || !w.desktops.length || w.desktops.includes(desk);
+}
+// od spodu do góry (kolejność nakładania okien)
+let wins = workspace.stackingOrder.filter(w => w.normalWindow && !w.skipTaskbar && !w.fullScreen && w.moveable && onDesk(w));
+if (IDS.length) {
+    // identyfikatory z paska zadań to UUID okien KWin (z nawiasami albo bez)
+    const norm = s => String(s).replace(/[{}]/g, "").toLowerCase();
+    const want = IDS.map(norm);
+    wins = wins.filter(w => want.includes(norm(w.internalId)));
+} else {
+    wins = wins.filter(w => !w.minimized && w.output === screen);
+}
+const log = [];
+function place(w, x, y, wd, ht) {
+    if (!w.resizeable) {
+        wd = w.width;
+        ht = w.height;
+    }
+    const g = { x: Math.round(x), y: Math.round(y), width: Math.round(wd), height: Math.round(ht) };
+    log.push(w.caption + " -> " + g.x + "," + g.y + " " + g.width + "x" + g.height);
+    if (DRY) {
+        return;
+    }
+    if (w.minimized) {
+        w.minimized = false;
+    }
+    w.setMaximize(false, false);
+    w.frameGeometry = g;
+}
+const n = wins.length;
+if (n > 0 && MODE === "cascade") {
+    // jak CascadeWindows w XP: każde kolejne okno przesunięte o wysokość paska tytułu,
+    // okno z wierzchu na końcu kaskady
+    const step = 26;
+    const wd = Math.round(area.width * 0.6), ht = Math.round(area.height * 0.6);
+    const perRun = Math.max(1, Math.min(Math.floor((area.height - ht) / step), Math.floor((area.width - wd) / step)) + 1);
+    wins.forEach((w, i) => {
+        const k = i % perRun, run = Math.floor(i / perRun);
+        place(w, area.x + k * step + run * step, area.y + k * step, wd, ht);
+    });
+} else if (n > 0) {
+    // jak TileWindows w XP: do 3 okien w jednym rzędzie/kolumnie, więcej - siatka;
+    // okno z wierzchu w lewym górnym rogu
+    const vert = MODE === "tilev";          // pionowo = obok siebie
+    const major = n <= 3 ? n : Math.ceil(Math.sqrt(n));
+    const minor = Math.ceil(n / major);
+    const order = wins.slice().reverse();
+    order.forEach((w, i) => {
+        const a = i % major, b = Math.floor(i / major);
+        // ostatni (niepełny) rząd/kolumna rozciągnięty na całą szerokość/wysokość
+        const inLast = (b === minor - 1) ? n - (minor - 1) * major : major;
+        if (vert) {
+            const cw = area.width / inLast, rh = area.height / minor;
+            place(w, area.x + a * cw, area.y + b * rh, cw, rh);
+        } else {
+            const rh = area.height / inLast, cw = area.width / minor;
+            place(w, area.x + b * cw, area.y + a * rh, cw, rh);
+        }
+    });
+}
+console.info("xp-arrange " + MODE + (DRY ? " (próba)" : "") + ": " + n + " okien; " + log.join("; "));
+EOF
+id="$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$js" "$name")" || exit 1
+qdbus6 org.kde.KWin "/Scripting/Script$id" org.kde.kwin.Script.run >/dev/null
+sleep 1
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "$name" >/dev/null

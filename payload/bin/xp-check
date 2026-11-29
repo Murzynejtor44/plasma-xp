@@ -1,0 +1,21 @@
+#!/bin/bash
+# Plasma XP - uruchamiane przy logowaniu. Po aktualizacji Plasmy do nowej wersji
+# wyłącza ekran blokady XP (wraca standardowy), dopóki nie uruchomisz ponownie install.sh.
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+STATE="$DATA/plasma-xp"
+inst="$(cat "$STATE/plasma-version" 2>/dev/null)"
+[ -n "$inst" ] || exit 0
+cur="$(plasmashell --version 2>/dev/null | awk '{print $2}' | cut -d. -f1,2)"
+[ -n "$cur" ] && [ "$cur" != "$inst" ] || exit 0
+lock="$DATA/plasma/shells/org.plasmaxp.desktop/contents/lockscreen"
+if [ -d "$lock" ]; then
+    rm -rf "$lock.disabled"
+    mv "$lock" "$lock.disabled"
+    msg="Plasma została zaktualizowana ($inst → $cur). Ekran blokady XP wyłączono na wszelki wypadek. Uruchom ponownie install.sh z katalogu Plasma XP."
+    [ "$(cat "$STATE/lang" 2>/dev/null)" = "en" ] && msg="Plasma was updated ($inst → $cur). The XP lock screen was disabled to be safe. Run install.sh again."
+    if command -v notify-send >/dev/null; then
+        notify-send -a "Plasma XP" -i dialog-information "Plasma XP" "$msg"
+    else
+        kdialog --title "Plasma XP" --passivepopup "$msg" 15 >/dev/null 2>&1 &
+    fi
+fi

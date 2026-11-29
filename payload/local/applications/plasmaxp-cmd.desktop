@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Command Prompt
+Name[pl]=Wiersz polecenia
+GenericName=Terminal
+Icon=utilities-terminal
+Exec=konsole --profile XP-Cmd
+Categories=Utility;System;TerminalEmulator;
+Keywords=cmd;terminal;

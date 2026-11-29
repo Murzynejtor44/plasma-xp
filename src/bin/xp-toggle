@@ -1,0 +1,479 @@
+#!/bin/bash
+# =============================================================================
+#  Plasma XP - przełącznik wyglądu. Wyłącza Windows XP (wraca Twój zwykły pulpit
+#  Plasmy) albo włącza go z powrotem. Pliki XP zostają na dysku, zmieniają się
+#  tylko ustawienia, więc przełączanie trwa kilka sekund i nic nie pobiera.
+#
+#    xp-toggle           przełącz
+#    xp-toggle off       wyłącz XP
+#    xp-toggle on        włącz XP
+#    xp-toggle status    pokaż, który wygląd jest włączony
+#    xp-toggle snapshot  zapisz bieżące ustawienia w profilu obecnego trybu
+#    xp-toggle gtk-theme <motyw> <true|false>
+#                        motyw GTK (i ciemna preferencja) od następnego logowania
+#
+#  Ustawienia obu trybów leżą w ~/.local/share/plasma-xp/profiles/{xp,plasma}.
+#  Pierwszy profil zwykłej Plasmy powstaje z kopii zrobionej przez install.sh.
+# =============================================================================
+set -uo pipefail
+
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE="$DATA/plasma-xp"
+PROFILES="$STATE/profiles"
+BACKUP="$STATE/backup"
+XP_SHELL=org.plasmaxp.desktop
+UNSET=$'\x01unset'
+LANG_XP="$(cat "$STATE/lang" 2>/dev/null || echo pl)"
+SELF="$(readlink -f "$0")"
+
+# Uruchomiony z menu Start działa w grupie procesów plasmashell, a ten jest po drodze
+# restartowany - przenieś się do osobnej usługi systemd, żeby nie zginąć razem z nim.
+if [ -z "${XP_TOGGLE_DETACHED:-}" ] && grep -q 'plasma-plasmashell' /proc/self/cgroup 2>/dev/null \
+        && command -v systemd-run >/dev/null; then
+    exec systemd-run --user --quiet --collect --setenv=XP_TOGGLE_DETACHED=1 \
+        --setenv=XP_TOGGLE_QUIET="${XP_TOGGLE_QUIET:-}" "$SELF" "$@"
+fi
+
+msg() {   # msg "polski" "english"
+    if [ "$LANG_XP" = en ]; then echo "$2"; else echo "$1"; fi
+}
+die() { echo "xp-toggle: $*" >&2; notify "$*"; exit 1; }
+notify() {
+    [ -n "${XP_TOGGLE_QUIET:-}" ] && return 0
+    if command -v notify-send >/dev/null; then
+        notify-send -a "Plasma XP" -i preferences-desktop-theme "Windows XP" "$1" 2>/dev/null
+    fi
+}
+
+# ------------------------------------------------- co różni oba tryby
+# całe pliki (ścieżki względem $HOME): kolory i czcionki, motyw Plasmy, ekran "witaj",
+# GTK, autostart dźwięków XP, ikony XP na pulpicie i obraz konta
+whole_files() {
+    local rel="${CONF#"$HOME"/}" f
+    printf '%s\n' "$rel/kdeglobals" "$rel/plasmarc" "$rel/ksplashrc" \
+        "$rel/gtk-3.0/settings.ini" "$rel/gtk-4.0/settings.ini" "$rel/gtkrc-2.0" ".gtkrc-2.0" \
+        "$rel/xsettingsd/xsettingsd.conf" \
+        "$rel/autostart/plasmaxp-check.desktop" "$rel/autostart/plasmaxp-startup-sound.desktop" \
+        "$rel/plasma-workspace/shutdown/plasmaxp-logoff-sound.sh" ".face.icon"
+    if [ -f "$STATE/desktop-icons" ]; then
+        while IFS= read -r f; do
+            case "$f" in "$HOME"/*) echo "${f#"$HOME"/}" ;; esac
+        done < "$STATE/desktop-icons"
+    fi
+}
+
+# pojedyncze klucze w plikach, w których trzymasz też inne ustawienia (pulpity wirtualne,
+# Nocne światło, touchpad, czas blokady...) - te zostają nietknięte
+keys() {
+    cat <<'EOF'
+plasmashellrc	Shell	ShellPackage
+kwinrc	org.kde.kdecoration2	library
+kwinrc	org.kde.kdecoration2	theme
+kwinrc	org.kde.kdecoration2	ButtonsOnLeft
+kwinrc	org.kde.kdecoration2	ButtonsOnRight
+kwinrc	org.kde.kdecoration2	BorderSize
+kwinrc	org.kde.kdecoration2	BorderSizeAuto
+kwinrc	Windows	TitlebarDoubleClickCommand
+kwinrc	WindowSwitcher	LayoutName
+kwinrc	Plugins	blurEnabled
+kwinrc	Plugins	contrastEnabled
+kwinrc	Plugins	translucencyEnabled
+kwinrc	Plugins	wobblywindowsEnabled
+kwinrc	Plugins	magiclampEnabled
+kwinrc	Plugins	squashEnabled
+kwinrc	Plugins	slidingpopupsEnabled
+kwinrc	Plugins	scaleEnabled
+kwinrc	Plugins	glideEnabled
+kwinrc	Plugins	fadeEnabled
+kwinrc	Plugins	shakecursorEnabled
+kwinrc	Plugins	plasmaxp-minimizeallEnabled
+kwinrc	Effect-overview	BorderActivate
+kwinrc	ElectricBorders	TopLeft
+kwinrc	ModifierOnlyShortcuts	Meta
+kcminputrc	Mouse	cursorTheme
+kcminputrc	Mouse	cursorSize
+kscreenlockerrc	Greeter	WallpaperPlugin
+kscreenlockerrc	Greeter][Wallpaper][org.kde.color][General	Color
+ksmserverrc	General	confirmLogout
+dolphinrc	General	EditableUrl
+dolphinrc	General	ShowFullPath
+dolphinrc	General	ShowFullPathInTitlebar
+dolphinrc	MainWindow	MenuBar
+dolphinrc	MainWindow	ToolBarsMovable
+dolphinrc	DetailsMode	PreviewSize
+dolphinrc	IconsMode	PreviewSize
+EOF
+}
+
+groups_args() {   # "A][B" -> --group A --group B (w zmiennej GARGS)
+    local IFS=$'\x1f' g
+    GARGS=()
+    for g in ${1//][/$'\x1f'}; do GARGS+=(--group "$g"); done
+}
+kget() {   # kget <plik> <grupa> <klucz>
+    groups_args "$2"
+    kreadconfig6 --file "$1" "${GARGS[@]}" --key "$3" --default "$UNSET"
+}
+kset() {   # kset <plik> <grupa> <klucz> <wartość|UNSET> [--notify]
+    groups_args "$2"
+    local notify=()
+    [ "${5:-}" = --notify ] && notify=(--notify)
+    if [ "$4" = "$UNSET" ]; then
+        kwriteconfig6 "${notify[@]}" --file "$1" "${GARGS[@]}" --key "$3" --delete
+    else
+        kwriteconfig6 "${notify[@]}" --file "$1" "${GARGS[@]}" --key "$3" "$4"
+    fi
+}
+
+# ------------------------------------------------- GTK: zmiana dopiero przy logowaniu
+# Podmiana ustawień GTK na żywo (xsettingsd, gsettings gtk-theme) wysypuje działające programy
+# GTK (29.11.2026: Claude Desktop, portal GTK, Polychromatic - SIGSEGV). Dlatego pliki GTK trybu
+# docelowego czekają w kolejce $GTK_PEND, a kopiuje je skrypt Plasmy z plasma-workspace/env przy
+# następnym logowaniu, zanim wystartują jakiekolwiek programy. Kolejka leży poza $STATE, żeby
+# przetrwała odinstalowanie (skrypt usuwa się sam, gdy Plasma XP już nie ma).
+GTK_PEND="$DATA/plasma-xp-gtk-pending"
+GTK_HOOK="$CONF/plasma-workspace/env/plasmaxp-gtk.sh"
+gtk_files() {
+    local rel="${CONF#"$HOME"/}"
+    printf '%s\n' "$rel/gtk-3.0/settings.ini" "$rel/gtk-4.0/settings.ini" "$rel/gtkrc-2.0" ".gtkrc-2.0" \
+        "$rel/xsettingsd/xsettingsd.conf"
+}
+is_gtk_file() { gtk_files | grep -qxF -- "$1"; }
+
+gtk_pend_init() {   # kolejka = stan bieżący (jeśli jeszcze jej nie ma)
+    [ -d "$GTK_PEND/home" ] && return 0
+    local f
+    mkdir -p "$GTK_PEND/home"
+    : > "$GTK_PEND/missing"
+    while IFS= read -r f; do
+        if [ -e "$HOME/$f" ]; then
+            mkdir -p "$GTK_PEND/home/$(dirname "$f")"
+            cp -a "$HOME/$f" "$GTK_PEND/home/$f"
+        else
+            echo "$f" >> "$GTK_PEND/missing"
+        fi
+    done < <(gtk_files)
+}
+
+gtk_pend_from_profile() {   # gtk_pend_from_profile <katalog profilu>
+    local dir="$1" f
+    rm -rf "$GTK_PEND"
+    mkdir -p "$GTK_PEND/home"
+    : > "$GTK_PEND/missing"
+    while IFS= read -r f; do
+        if [ -e "$dir/home/$f" ]; then
+            mkdir -p "$GTK_PEND/home/$(dirname "$f")"
+            cp -a "$dir/home/$f" "$GTK_PEND/home/$f"
+        else
+            echo "$f" >> "$GTK_PEND/missing"
+        fi
+    done < <(gtk_files)
+}
+
+# kolejka bez zmian względem bieżących plików - usuń ją; inaczej zainstaluj skrypt logowania
+gtk_pend_finish() {
+    local f same=1
+    while IFS= read -r f; do
+        if [ -e "$GTK_PEND/home/$f" ]; then
+            cmp -s "$GTK_PEND/home/$f" "$HOME/$f" || same=0
+        elif [ -e "$HOME/$f" ]; then
+            same=0
+        fi
+    done < <(gtk_files)
+    if [ "$same" = 1 ]; then
+        rm -rf "$GTK_PEND"
+    else
+        write_gtk_hook
+    fi
+}
+gtk_pending() { [ -d "$GTK_PEND/home" ]; }
+
+write_gtk_hook() {
+    mkdir -p "$(dirname "$GTK_HOOK")"
+    cat > "$GTK_HOOK" <<'HOOK'
+# Plasma XP: zaległa zmiana wyglądu programów GTK. Plasma wczytuje ten plik przy logowaniu,
+# zanim uruchomi programy (zmiana na żywo wysypuje działające programy GTK).
+_xp_p="${XDG_DATA_HOME:-$HOME/.local/share}/plasma-xp-gtk-pending"
+if [ -d "$_xp_p/home" ]; then
+    ( cd "$_xp_p/home" && find . -type f ) | while IFS= read -r _xp_f; do
+        _xp_f="${_xp_f#./}"
+        mkdir -p "$HOME/$(dirname "$_xp_f")" && cp -f "$_xp_p/home/$_xp_f" "$HOME/$_xp_f"
+    done
+    if [ -f "$_xp_p/missing" ]; then
+        while IFS= read -r _xp_f; do
+            case "$_xp_f" in ""|/*|*..*) ;; *) rm -f "$HOME/$_xp_f" ;; esac
+        done < "$_xp_p/missing"
+    fi
+    # motyw GTK dla programów na Waylandzie (resztę - ikony, kursory, czcionki, ciemną
+    # preferencję - Plasma ustawia sama przy starcie z ustawień KDE)
+    _xp_ini="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/settings.ini"
+    if command -v gsettings >/dev/null 2>&1; then
+        _xp_t=""
+        [ -f "$_xp_ini" ] && _xp_t="$(sed -n 's/^gtk-theme-name=//p' "$_xp_ini" | head -n 1)"
+        if [ -n "$_xp_t" ]; then
+            gsettings set org.gnome.desktop.interface gtk-theme "$_xp_t" 2>/dev/null
+        else
+            gsettings reset org.gnome.desktop.interface gtk-theme 2>/dev/null
+        fi
+    fi
+    rm -rf "$_xp_p"
+fi
+# po odinstalowaniu Plasma XP ten plik usuwa się sam
+[ -d "${XDG_DATA_HOME:-$HOME/.local/share}/plasma-xp" ] || \
+    rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/plasma-workspace/env/plasmaxp-gtk.sh"
+unset _xp_p _xp_f _xp_ini _xp_t
+HOOK
+}
+
+# motyw GTK (xp-variant, install.sh) - od następnego logowania
+gtk_set_theme() {   # gtk_set_theme <motyw> <true|false>
+    local theme="$1" dark="${2:-false}" rel="${CONF#"$HOME"/}" f
+    case "$theme" in *'|'*|*'&'*|*'"'*|*\\*) die "niedozwolona nazwa motywu: $theme" ;; esac
+    gtk_pend_init
+    for f in "$rel/gtk-3.0/settings.ini" "$rel/gtk-4.0/settings.ini"; do
+        mkdir -p "$GTK_PEND/home/$(dirname "$f")"
+        kwriteconfig6 --file "$GTK_PEND/home/$f" --group Settings --key gtk-theme-name "$theme"
+        kwriteconfig6 --file "$GTK_PEND/home/$f" --group Settings --key gtk-application-prefer-dark-theme "$dark"
+        grep -vxF -- "$f" "$GTK_PEND/missing" > "$GTK_PEND/missing.new"; mv "$GTK_PEND/missing.new" "$GTK_PEND/missing"
+    done
+    for f in "$rel/gtkrc-2.0" ".gtkrc-2.0"; do
+        [ -f "$GTK_PEND/home/$f" ] && sed -i "s|^gtk-theme-name=.*|gtk-theme-name=\"$theme\"|" "$GTK_PEND/home/$f"
+    done
+    f="$GTK_PEND/home/$rel/xsettingsd/xsettingsd.conf"
+    [ -f "$f" ] && sed -i "s|^Net/ThemeName .*|Net/ThemeName \"$theme\"|" "$f"
+    gtk_pend_finish
+}
+
+current_mode() {
+    if [ "$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage)" = "$XP_SHELL" ]; then
+        echo xp
+    else
+        echo plasma
+    fi
+}
+
+# ------------------------------------------------------------- profile
+save_profile() {   # save_profile <xp|plasma> - zapisuje bieżące ustawienia
+    local dir="$PROFILES/$1" tmp="$PROFILES/.$1.new" f src file group key
+    rm -rf "$tmp"
+    mkdir -p "$tmp/home"
+    : > "$tmp/missing"
+    while IFS= read -r f; do
+        src="$HOME/$f"
+        # pliki GTK czekające na logowanie należą już do tego trybu
+        if gtk_pending && is_gtk_file "$f"; then src="$GTK_PEND/home/$f"; fi
+        if [ -e "$src" ]; then
+            mkdir -p "$tmp/home/$(dirname "$f")"
+            cp -a "$src" "$tmp/home/$f"
+        else
+            echo "$f" >> "$tmp/missing"
+        fi
+    done < <(whole_files)
+    while IFS=$'\t' read -r file group key; do
+        printf '%s\t%s\t%s\t%s\n' "$file" "$group" "$key" "$(kget "$CONF/$file" "$group" "$key")"
+    done < <(keys) > "$tmp/keys"
+    rm -rf "$dir"
+    mv "$tmp" "$dir"
+}
+
+# profil zwykłej Plasmy z kopii zrobionej przy pierwszej instalacji
+seed_plasma_profile() {
+    [ -f "$PROFILES/plasma/keys" ] && return 0
+    [ -f "$BACKUP/.complete" ] || return 1
+    local dir="$PROFILES/plasma" rel="${CONF#"$HOME"/}" f src file group key v
+    rm -rf "$dir"
+    mkdir -p "$dir/home"
+    : > "$dir/missing"
+    while IFS= read -r f; do
+        case "$f" in
+            "$rel"/*)   src="$BACKUP/config/${f#"$rel"/}" ;;
+            .gtkrc-2.0) src="$BACKUP/gtkrc-2.0.home" ;;
+            .face.icon) src="$BACKUP/face.icon" ;;
+            *)          src="" ;;
+        esac
+        if [ -n "$src" ] && [ -f "$src" ]; then
+            mkdir -p "$dir/home/$(dirname "$f")"
+            cp -a "$src" "$dir/home/$f"
+        else
+            echo "$f" >> "$dir/missing"
+        fi
+    done < <(whole_files)
+    while IFS=$'\t' read -r file group key; do
+        v="$UNSET"
+        [ -f "$BACKUP/config/$file" ] && v="$(kget "$BACKUP/config/$file" "$group" "$key")"
+        printf '%s\t%s\t%s\t%s\n' "$file" "$group" "$key" "$v"
+    done < <(keys) > "$dir/keys"
+}
+
+restore_profile() {   # restore_profile <xp|plasma>
+    local dir="$PROFILES/$1" f file group key v
+    while IFS= read -r f; do
+        case "$f" in ""|/*|*..*) continue ;; esac
+        is_gtk_file "$f" && continue
+        rm -f "$HOME/$f"
+    done < "$dir/missing"
+    while IFS= read -r -d '' f; do
+        f="${f#./}"
+        is_gtk_file "$f" && continue
+        mkdir -p "$HOME/$(dirname "$f")"
+        cp -a "$dir/home/$f" "$HOME/$f"
+    done < <(cd "$dir/home" && find . \( -type f -o -type l \) -print0)
+    # GTK - dopiero przy następnym logowaniu
+    gtk_pend_from_profile "$dir"
+    gtk_pend_finish
+    while IFS=$'\t' read -r file group key v; do
+        [ -n "$key" ] || continue
+        [ "$(kget "$CONF/$file" "$group" "$key")" = "$v" ] || kset "$CONF/$file" "$group" "$key" "$v"
+    done < "$dir/keys"
+}
+
+# Wartość klucza w zapisanym profilu: z całego pliku (kdeglobals, plasmarc) albo z listy kluczy.
+profile_value() {   # profile_value <profil> <plik względem CONF> <grupa> <klucz>
+    local f="$PROFILES/$1/home/${CONF#"$HOME"/}/$2" file group key v
+    if [ -f "$f" ]; then
+        kget "$f" "$3" "$4"
+        return
+    fi
+    while IFS=$'\t' read -r file group key v; do
+        if [ "$file" = "$2" ] && [ "$group" = "$3" ] && [ "$key" = "$4" ]; then
+            echo "$v"
+            return
+        fi
+    done < "$PROFILES/$1/keys"
+    echo "$UNSET"
+}
+
+# Motyw globalny trybu (XP: org.plasmaxp.luna.desktop, zwykła Plasma: Twój dotychczasowy).
+# plasma-apply-lookandfeel robi to samo co Ustawienia -> Motywy globalne: zapisuje wartości
+# domyślne motywu do ~/.config/kdedefaults (Plasma czyta je, gdy w kdeglobals brakuje klucza),
+# zmienia kolory, ikony, kursory i ramki okien i powiadamia programy. Bez --resetLayout nie
+# rusza paneli ani tapety (lnftool.cpp w plasma-workspace 6.8).
+apply_global_theme() {   # apply_global_theme <profil docelowy>
+    local pkg
+    pkg="$(profile_value "$1" kdeglobals KDE LookAndFeelPackage)"
+    [ "$pkg" = "$UNSET" ] && pkg=org.kde.breeze.desktop
+    command -v plasma-apply-lookandfeel >/dev/null || return 0
+    plasma-apply-lookandfeel -a "$pkg" >/dev/null 2>&1 || plasma-apply-lookandfeel -a org.kde.breeze.desktop >/dev/null 2>&1
+}
+
+# Zmiany widoczne od razu, zrobione tak jak robią to Ustawienia systemowe: narzędziami
+# plasma-apply-* i kwriteconfig6 --notify. NIGDY nie wysyłaj ręcznie sygnału
+# org.kde.kconfig.notify.ConfigChanged (np. przez gdbus) - ma inny typ danych niż ten,
+# którego oczekuje KConfig, i każdy program KDE zaczyna zajmować gigabajty pamięci
+# (tak padła cała sesja: kwin_wayland, kded6, portal... po ~5 GB, potem OOM killer).
+apply_live() {   # apply_live <profil docelowy> - przed podmianą plików
+    local p="$1" v key
+    v="$(profile_value "$p" kdeglobals General ColorScheme)"
+    if [ "$v" != "$UNSET" ] && [ "$v" != "$(kget "$CONF/kdeglobals" General ColorScheme)" ]; then
+        plasma-apply-colorscheme "$v" >/dev/null 2>&1
+    fi
+    v="$(profile_value "$p" plasmarc Theme name)"
+    [ "$v" = "$UNSET" ] && v=default
+    if [ "$v" != "$(kget "$CONF/plasmarc" Theme name)" ]; then
+        plasma-apply-desktoptheme "$v" >/dev/null 2>&1
+    fi
+    v="$(profile_value "$p" kcminputrc Mouse cursorTheme)"
+    [ "$v" = "$UNSET" ] && v=breeze_cursors
+    if [ "$v" != "$(kget "$CONF/kcminputrc" Mouse cursorTheme)" ] && command -v plasma-apply-cursortheme >/dev/null; then
+        plasma-apply-cursortheme "$v" >/dev/null 2>&1
+    fi
+    for key in "General font" "General menuFont" "General toolBarFont" "General smallestReadableFont" \
+               "General fixed" "WM activeFont" "Icons Theme"; do
+        set -- $key
+        v="$(profile_value "$p" kdeglobals "$1" "$2")"
+        [ "$v" = "$(kget "$CONF/kdeglobals" "$1" "$2")" ] || kset "$CONF/kdeglobals" "$1" "$2" "$v" --notify
+    done
+}
+
+
+# KWin potrafi zostawić na ekranie "ducha" zamkniętego panelu po restarcie plasmashell -
+# przeładowanie efektów animujących zamykanie okien usuwa takie pozostałości.
+kwin_clear_ghosts() {
+    local e loaded
+    loaded="$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadedEffects 2>/dev/null)"
+    for e in scale fade glide squash slidingpopups fadingpopups fullscreen maximize dialogparent frozenapp \
+             windowaperture login logout sessionquit; do
+        if grep -qx "$e" <<< "$loaded"; then
+            qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect "$e" >/dev/null 2>&1
+        fi
+    done
+    qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+}
+
+switch_to() {   # switch_to <xp|plasma>
+    local want="$1" now
+    now="$(current_mode)"
+    if [ "$want" = "$now" ]; then
+        if [ "$want" = xp ]; then msg "Wygląd Windows XP jest już włączony." "Windows XP look is already on."
+        else msg "Wygląd Windows XP jest już wyłączony." "Windows XP look is already off."; fi
+        return 0
+    fi
+    if [ "$want" = plasma ]; then
+        seed_plasma_profile || die "$(msg "brak kopii ustawień sprzed instalacji ($BACKUP)" "no backup of your previous settings ($BACKUP)")"
+    else
+        [ -f "$PROFILES/xp/keys" ] || die "$(msg "brak zapisanych ustawień XP - uruchom install.sh" "no saved XP settings - run install.sh")"
+    fi
+    save_profile "$now"
+    apply_global_theme "$want"
+    apply_live "$want"
+
+    local plasma_unit=0
+    if systemctl --user is-active --quiet plasma-plasmashell.service 2>/dev/null; then
+        plasma_unit=1
+        systemctl --user stop plasma-plasmashell.service
+    else
+        kquitapp6 plasmashell >/dev/null 2>&1
+        sleep 1
+    fi
+
+    restore_profile "$want"
+    qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1
+    # skrypt KWin z Win+M: załaduj (XP) albo wyładuj (zwykła Plasma)
+    if [ "$want" = xp ]; then
+        qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start >/dev/null 2>&1
+    else
+        qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript plasmaxp-minimizeall >/dev/null 2>&1
+        # skróty Win+M znikają z listy skrótów zwykłej Plasmy (po włączeniu XP skrypt doda je znowu)
+        for a in "PlasmaXP Minimize All" "PlasmaXP Undo Minimize All"; do
+            qdbus6 org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel.unregister kwin "$a" >/dev/null 2>&1
+        done
+    fi
+
+    if [ "$plasma_unit" = 1 ]; then
+        systemctl --user start plasma-plasmashell.service
+    else
+        setsid -f plasmashell >/dev/null 2>&1
+    fi
+    sleep 4
+    kwin_clear_ghosts
+    echo "$want" > "$STATE/mode"
+
+    if [ "$want" = plasma ]; then
+        notify "$(msg "Wygląd Windows XP wyłączony. Włączysz go z menu programów (Windows XP: włącz / wyłącz) albo poleceniem xp-toggle on." \
+                     "Windows XP look turned off. Turn it back on from the application menu (Windows XP: on / off) or with: xp-toggle on")"
+        msg "Wyłączono wygląd Windows XP. Czcionki tytułów okien$(gtk_pending && echo " i wygląd programów GTK") wrócą po ponownym zalogowaniu." \
+            "Windows XP look turned off. Window title fonts$(gtk_pending && echo " and the look of GTK apps") return after logging in again."
+    else
+        notify "$(msg "Wygląd Windows XP włączony." "Windows XP look turned on.")"
+        msg "Włączono wygląd Windows XP. Czcionki tytułów okien$(gtk_pending && echo " i wygląd programów GTK") zmienią się po ponownym zalogowaniu." \
+            "Windows XP look turned on. Window title fonts$(gtk_pending && echo " and the look of GTK apps") change after logging in again."
+    fi
+}
+
+[ -d "$STATE" ] || { msg "Plasma XP nie jest zainstalowana." "Plasma XP is not installed." >&2; exit 1; }
+mkdir -p "$PROFILES"
+exec 9> "$STATE/.toggle.lock"
+flock -n 9 || { msg "Przełączanie już trwa." "Already switching." >&2; exit 1; }
+
+case "${1:-toggle}" in
+    on|xp)        switch_to xp ;;
+    off|plasma)   switch_to plasma ;;
+    toggle)       if [ "$(current_mode)" = xp ]; then switch_to plasma; else switch_to xp; fi ;;
+    status)       if [ "$(current_mode)" = xp ]; then msg "włączony (Windows XP)" "on (Windows XP)"; else msg "wyłączony (zwykła Plasma)" "off (regular Plasma)"; fi ;;
+    snapshot)     save_profile "$(current_mode)" ;;
+    gtk-theme)    [ -n "${2:-}" ] || { echo "użycie: xp-toggle gtk-theme <motyw> <true|false>" >&2; exit 2; }
+                  gtk_set_theme "$2" "${3:-false}" ;;
+    -h|--help)    sed -n '2,17p' "$SELF" | sed 's/^#  \{0,1\}//' ;;
+    *)            echo "użycie: xp-toggle [on|off|status|snapshot]" >&2; exit 2 ;;
+esac

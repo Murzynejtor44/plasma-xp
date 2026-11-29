@@ -1,0 +1,107 @@
+#!/bin/bash
+# =============================================================================
+#  Plasma XP - przypinanie programów (wywoływane z menu Start i paska zadań)
+#
+#    xp-pin taskbar-add <program>     przypnij do paska zadań (Szybkie uruchamianie)
+#    xp-pin taskbar-remove <program>  odepnij od paska zadań
+#    xp-pin taskbar-list              wypisz przypięte programy (po jednym w wierszu)
+#    xp-pin desktop <program>         utwórz skrót na pulpicie
+#
+#  <program>: ścieżka lub adres file:// pliku .desktop, applications:nazwa.desktop,
+#  nazwa.desktop albo preferred://browser / preferred://mail.
+#  Kicker umie przypinać tylko do standardowego Menedżera zadań Plasmy, dlatego
+#  pasek XP robi to sam: zmienia listę apletu Szybkie uruchamianie przez skrypt Plasmy.
+# =============================================================================
+set -uo pipefail
+
+LANG_XP="$(cat "${XDG_DATA_HOME:-$HOME/.local/share}/plasma-xp/lang" 2>/dev/null || echo pl)"
+msg() { if [ "$LANG_XP" = en ]; then echo "$2"; else echo "$1"; fi; }
+notify() { command -v notify-send >/dev/null && notify-send -a "Plasma XP" -i "${2:-dialog-information}" "Windows XP" "$1" 2>/dev/null; }
+
+# ścieżka pliku .desktop dla podanego programu (pusta, gdy nie znaleziono)
+resolve() {
+    local arg="$1" id="" d p
+    case "$arg" in
+        file://*)
+            p="${arg#file://}"
+            printf '%b\n' "${p//%/\\x}"
+            return ;;
+        /*) echo "$arg"; return ;;
+        applications:*) id="${arg#applications:}" ;;
+        preferred://browser) id="$(xdg-settings get default-web-browser 2>/dev/null)" ;;
+        preferred://mail) id="$(xdg-mime query default x-scheme-handler/mailto 2>/dev/null)" ;;
+        *) id="$arg" ;;
+    esac
+    [ -n "$id" ] || return
+    local IFS=:
+    for d in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+        for p in "$d/applications/$id" "$d/applications/${id/-//}"; do
+            if [ -f "$p" ]; then echo "$p"; return; fi
+        done
+    done
+}
+
+js_string() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
+
+# wykonuje operację na liście Szybkiego uruchamiania w powłoce Plasmy
+quicklaunch() {   # quicklaunch <add|remove|list> [adres]
+    local mode url js
+    mode="$(js_string "$1")"
+    url="$(js_string "${2:-}")"
+    js="var mode = $mode, url = $url, found = false, out = [];
+function key(u) { u = String(u); try { u = decodeURIComponent(u); } catch (e) {} return u.split(/[\\/:]/).pop(); }
+panels().forEach(function (p) {
+    p.widgets().forEach(function (w) {
+        if (found || w.type !== 'org.kde.plasma.quicklaunch') return;
+        found = true;
+        w.currentConfigGroup = ['General'];
+        var l = w.readConfig('launcherUrls', []);
+        if (typeof l === 'string') l = l ? l.split(',') : [];
+        l = Array.prototype.slice.call(l);
+        var has = l.some(function (u) { return key(u) === key(url); });
+        if (mode === 'add' && !has) l.push(url);
+        if (mode === 'remove') l = l.filter(function (u) { return key(u) !== key(url); });
+        if (mode !== 'list') { w.writeConfig('launcherUrls', l); w.reloadConfig(); }
+        out = l;
+    });
+});
+print(found ? out.join('\\n') : '!noquicklaunch');"
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js"
+}
+
+file_url() { python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).as_uri())' "$1"; }
+
+cmd="${1:-}"
+case "$cmd" in
+    taskbar-list)
+        out="$(quicklaunch list)" || exit 1
+        [ "$out" = "!noquicklaunch" ] && exit 0
+        printf '%s\n' "$out" | while IFS= read -r u; do [ -n "$u" ] && resolve "$u"; done
+        ;;
+    taskbar-add|taskbar-remove)
+        [ $# -ge 2 ] || { echo "użycie: xp-pin $cmd <program>" >&2; exit 2; }
+        path="$(resolve "$2")"
+        [ -n "$path" ] || { notify "$(msg "Nie znaleziono programu: $2" "Program not found: $2")" dialog-warning; exit 1; }
+        out="$(quicklaunch "${cmd#taskbar-}" "$(file_url "$path")")" || exit 1
+        if [ "$out" = "!noquicklaunch" ]; then
+            notify "$(msg "Na pasku zadań nie ma obszaru Szybkie uruchamianie. Dodaj widżet „Szybkie uruchamianie” do panelu." \
+                          "The taskbar has no Quick Launch area. Add the Quick Launch widget to the panel.")" dialog-warning
+            exit 1
+        fi
+        ;;
+    desktop)
+        [ $# -ge 2 ] || { echo "użycie: xp-pin desktop <program>" >&2; exit 2; }
+        path="$(resolve "$2")"
+        [ -n "$path" ] || { notify "$(msg "Nie znaleziono programu: $2" "Program not found: $2")" dialog-warning; exit 1; }
+        desk="$(xdg-user-dir DESKTOP 2>/dev/null)"
+        [ -n "$desk" ] && [ "$desk" != "$HOME" ] || desk="$HOME/Desktop"
+        mkdir -p "$desk"
+        dst="$desk/$(basename "$path")"
+        [ -e "$dst" ] || cp "$path" "$dst"
+        # pulpit uruchamia tylko zaufane (wykonywalne) skróty
+        chmod +x "$dst"
+        ;;
+    *)
+        sed -n '2,13p' "$(readlink -f "$0")" | sed 's/^#  \{0,1\}//'
+        exit 2 ;;
+esac

@@ -1,0 +1,14 @@
+[ContrastEffect]
+enabled=false
+
+[BlurBehindEffect]
+enabled=false
+
+[AdaptiveTransparency]
+enabled=false
+
+[Wallpaper]
+defaultWallpaperTheme=Bliss
+defaultFileSuffix=.jpg
+defaultWidth=1920
+defaultHeight=1080

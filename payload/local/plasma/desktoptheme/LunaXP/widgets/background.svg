@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="70" height="60" viewBox="0 0 70 60">
+<defs>
+<linearGradient id="g69" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+<linearGradient id="g70" gradientUnits="userSpaceOnUse" x1="0" y1="12" x2="0" y2="16"><stop offset="0" stop-color="#000" stop-opacity="0.25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+<linearGradient id="g71" gradientUnits="userSpaceOnUse" x1="52" y1="0" x2="50" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+<linearGradient id="g72" gradientUnits="userSpaceOnUse" x1="62" y1="0" x2="66" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0.25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>
+<radialGradient id="g73" gradientUnits="userSpaceOnUse" cx="52" cy="2" r="2"><stop offset="0" stop-color="#000" stop-opacity="0.25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="g74" gradientUnits="userSpaceOnUse" cx="62" cy="2" r="4"><stop offset="0" stop-color="#000" stop-opacity="0.25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="g75" gradientUnits="userSpaceOnUse" cx="52" cy="12" r="4"><stop offset="0" stop-color="#000" stop-opacity="0.25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="g76" gradientUnits="userSpaceOnUse" cx="62" cy="12" r="4"><stop offset="0" stop-color="#000" stop-opacity="0.25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs>
+<g id="topleft" transform="translate(0,0)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="#7f9db9"/></g>
+<g id="topright" transform="translate(39,0)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="#7f9db9"/></g>
+<g id="bottomleft" transform="translate(0,39)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="#7f9db9"/></g>
+<g id="bottomright" transform="translate(39,39)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="#7f9db9"/></g>
+<g id="top"><rect x="1" y="0" width="38" height="1" fill="none"/><rect x="1" y="0" width="38" height="1" fill="#7f9db9"/></g>
+<g id="bottom"><rect x="1" y="39" width="38" height="1" fill="none"/><rect x="1" y="39" width="38" height="1" fill="#7f9db9"/></g>
+<g id="left"><rect x="0" y="1" width="1" height="38" fill="none"/><rect x="0" y="1" width="1" height="38" fill="#7f9db9"/></g>
+<g id="right"><rect x="39" y="1" width="1" height="38" fill="none"/><rect x="39" y="1" width="1" height="38" fill="#7f9db9"/></g>
+<rect id="center" x="1" y="1" width="38" height="38" fill="#ffffff"/>
+<rect id="hint-top-margin" x="0" y="44" width="1" height="6" fill="none"/>
+<rect id="hint-bottom-margin" x="2" y="44" width="1" height="6" fill="none"/>
+<rect id="hint-left-margin" x="4" y="44" width="6" height="1" fill="none"/>
+<rect id="hint-right-margin" x="6" y="44" width="6" height="1" fill="none"/>
+<rect id="shadow-top" x="52" y="0" width="10" height="2" fill="url(#g69)"/>
+<rect id="shadow-bottom" x="52" y="12" width="10" height="4" fill="url(#g70)"/>
+<rect id="shadow-left" x="50" y="2" width="2" height="10" fill="url(#g71)"/>
+<rect id="shadow-right" x="62" y="2" width="4" height="10" fill="url(#g72)"/>
+<rect id="shadow-topleft" x="50" y="0" width="2" height="2" fill="url(#g73)"/>
+<rect id="shadow-topright" x="62" y="0" width="4" height="2" fill="url(#g74)"/>
+<rect id="shadow-bottomleft" x="50" y="12" width="2" height="4" fill="url(#g75)"/>
+<rect id="shadow-bottomright" x="62" y="12" width="4" height="4" fill="url(#g76)"/>
+<rect id="shadow-center" x="52" y="2" width="10" height="10" fill="none"/>
+<rect id="shadow-hint-top-margin" x="50" y="18" width="1" height="2" fill="none"/>
+<rect id="shadow-hint-bottom-margin" x="52" y="18" width="1" height="4" fill="none"/>
+<rect id="shadow-hint-left-margin" x="54" y="18" width="2" height="1" fill="none"/>
+<rect id="shadow-hint-right-margin" x="56" y="18" width="4" height="1" fill="none"/>
+</svg>

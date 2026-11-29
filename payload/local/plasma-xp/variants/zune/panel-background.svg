@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="50" viewBox="0 0 60 50">
+<defs>
+<linearGradient id="g109" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="30"><stop offset="0.0000" stop-color="#000000"/>
+<stop offset="0.0400" stop-color="#000000"/>
+<stop offset="0.0500" stop-color="#858585"/>
+<stop offset="0.1900" stop-color="#6f6f6f"/>
+<stop offset="0.5300" stop-color="#545454"/>
+<stop offset="0.5400" stop-color="#3d3d3d"/>
+<stop offset="1.0000" stop-color="#292929"/></linearGradient>
+</defs>
+<g id="topleft" transform="translate(0,0)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="url(#g109)"/></g>
+<g id="topright" transform="translate(39,0)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="url(#g109)"/></g>
+<g id="bottomleft" transform="translate(0,29)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="url(#g109)"/></g>
+<g id="bottomright" transform="translate(39,29)"><rect x="0" y="0" width="1" height="1" fill="none"/><path d="M0,0 H1 V1 H0 Z" fill="url(#g109)"/></g>
+<g id="top"><rect x="1" y="0" width="38" height="1" fill="none"/><rect x="1" y="0" width="38" height="1" fill="url(#g109)"/></g>
+<g id="bottom"><rect x="1" y="29" width="38" height="1" fill="none"/><rect x="1" y="29" width="38" height="1" fill="url(#g109)"/></g>
+<g id="left"><rect x="0" y="1" width="1" height="28" fill="none"/><rect x="0" y="1" width="1" height="28" fill="url(#g109)"/></g>
+<g id="right"><rect x="39" y="1" width="1" height="28" fill="none"/><rect x="39" y="1" width="1" height="28" fill="url(#g109)"/></g>
+<rect id="center" x="1" y="1" width="38" height="28" fill="url(#g109)"/>
+<rect id="hint-top-margin" x="0" y="34" width="1" height="1e-08" fill="none"/>
+<rect id="hint-bottom-margin" x="2" y="34" width="1" height="1e-08" fill="none"/>
+<rect id="hint-left-margin" x="4" y="34" width="1e-08" height="1" fill="none"/>
+<rect id="hint-right-margin" x="6" y="34" width="1e-08" height="1" fill="none"/>
+</svg>

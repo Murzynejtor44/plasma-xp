@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "Plasma/Shell",
+    "KPlugin": {
+        "Authors": [{ "Name": "Plasma XP" }],
+        "Description": "Pulpit Plasma w stylu Windows XP (ekran blokady i okna wylogowania XP)",
+        "Icon": "user-desktop",
+        "Id": "org.plasmaxp.desktop",
+        "License": "GPL-2.0+",
+        "Name": "Plasma XP",
+        "Version": "1.0"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell",
+    "X-Plasma-APIVersion": "2",
+    "X-Plasma-FallbackPackage": "org.kde.plasma.desktop"
+}

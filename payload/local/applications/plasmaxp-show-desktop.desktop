@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Show Desktop
+Name[pl]=Pokaż pulpit
+Comment=Show the desktop
+Comment[pl]=Pokaż pulpit
+Icon=user-desktop
+Exec=qdbus6 org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut "Show Desktop"
+NoDisplay=true
+StartupNotify=false

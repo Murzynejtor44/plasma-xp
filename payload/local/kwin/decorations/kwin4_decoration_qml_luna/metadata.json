@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Decoration",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Plasma XP"
+            }
+        ],
+        "Description": "Windows XP Luna (niebieski)",
+        "Description[pl]": "Windows XP Luna (niebieski)",
+        "Id": "kwin4_decoration_qml_luna",
+        "License": "GPL",
+        "Name": "Luna XP"
+    }
+}

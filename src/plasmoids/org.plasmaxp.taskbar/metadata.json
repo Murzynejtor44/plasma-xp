@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Plasma XP" }],
+        "Category": "Windows and Tasks",
+        "Description": "Pasek zadań w stylu Windows XP",
+        "Description[pl]": "Pasek zadań w stylu Windows XP",
+        "Icon": "preferences-system-windows",
+        "Id": "org.plasmaxp.taskbar",
+        "License": "GPL-2.0+",
+        "Name": "XP Pasek zadań",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.multitasking"]
+}

@@ -1,0 +1,109 @@
+#!/bin/bash
+# Plasma XP - uruchamianie poleceń z menu Start i okna "Uruchamianie".
+# Rozumie też klasyczne nazwy z Windows XP (notepad, calc, cmd, taskmgr...).
+
+cmd="$*"
+lc="${cmd,,}"
+lc="${lc%.exe}"
+
+LANG_XP="$(cat "$HOME/.local/share/plasma-xp/lang" 2>/dev/null || echo pl)"
+
+detach() {
+    setsid -f "$@" >/dev/null 2>&1 </dev/null
+}
+
+open_dir() {
+    detach dolphin --new-window "$1"
+}
+
+kcm() {
+    detach systemsettings "$1"
+}
+
+first_app() {
+    # pierwsza zainstalowana aplikacja z listy (nazwy plików .desktop bez rozszerzenia lub polecenia)
+    local a
+    for a in "$@"; do
+        if command -v "$a" >/dev/null 2>&1; then
+            detach "$a"
+            return 0
+        fi
+    done
+    return 1
+}
+
+browser() {
+    local id
+    id="$(xdg-settings get default-web-browser 2>/dev/null)"
+    if [ -n "$id" ]; then
+        detach kstart --application "${id%.desktop}" ${1:+--url "$1"}
+    else
+        detach xdg-open "${1:-https://www.google.com}"
+    fi
+}
+
+not_found() {
+    local title text
+    if [ "$LANG_XP" = "pl" ]; then
+        title="$cmd"
+        text="Nie można odnaleźć '$cmd'. Upewnij się, że nazwa została wpisana poprawnie, a następnie spróbuj ponownie. Aby wyszukać plik, kliknij przycisk Start, a następnie kliknij polecenie Wyszukaj."
+    else
+        title="$cmd"
+        text="Windows cannot find '$cmd'. Make sure you typed the name correctly, and then try again. To search for a file, click the Start button, and then click Search."
+    fi
+    detach kdialog --title "$title" --error "$text"
+}
+
+case "$lc" in
+    "") exit 0 ;;
+    mydocuments) open_dir "$(xdg-user-dir DOCUMENTS)" ;;
+    mypictures) open_dir "$(xdg-user-dir PICTURES)" ;;
+    mymusic) open_dir "$(xdg-user-dir MUSIC)" ;;
+    mycomputer|"my computer"|"mój komputer") open_dir "/" ;;
+    mynetwork|"my network places") open_dir "remote:/" ;;
+    explorer|"windows explorer") open_dir "$HOME" ;;
+    control|"control panel"|"panel sterowania") detach systemsettings ;;
+    defaults|appwiz.cpl) kcm kcm_componentchooser ;;
+    connect|ncpa.cpl) kcm kcm_networkmanagement ;;
+    printers|"control printers") kcm kcm_printer_manager ;;
+    desk.cpl) kcm kcm_lookandfeel ;;
+    timedate.cpl) kcm kcm_clock ;;
+    mmsys.cpl|sndvol32|sndvol) kcm kcm_pulseaudio ;;
+    main.cpl) kcm kcm_mouse ;;
+    help|winhlp32|hh) first_app khelpcenter || browser "https://userbase.kde.org" ;;
+    search) qdbus6 org.kde.krunner /App display >/dev/null 2>&1 || detach krunner ;;
+    notepad|edit) first_app kwrite kate gnome-text-editor gedit mousepad ;;
+    wordpad|write) first_app kate kwrite libreoffice ;;
+    calc) first_app kcalc gnome-calculator galculator ;;
+    cmd|command|powershell) detach konsole --profile "XP-Cmd" ;;
+    mspaint|pbrush|paint) first_app kolourpaint pinta krita gimp ;;
+    taskmgr) first_app plasma-systemmonitor ksysguard ;;
+    regedit|regedt32) open_dir "$HOME/.config" ;;
+    winver|msinfo32|dxdiag) first_app kinfocenter ;;
+    iexplore|"internet explorer"|internet) browser ;;
+    msimn|outlook|"outlook express") xdg-open "mailto:" >/dev/null 2>&1 ;;
+    wmplayer|mplayer2|"windows media player") first_app vlc haruna elisa dragon totem ;;
+    winmine|minesweeper|saper) first_app kmines gnome-mines ;;
+    sol|solitaire|pasjans|freecell|spider|spider\ solitaire) first_app kpat sol aisleriot ;;
+    mshearts|hearts) first_app kpat ;;
+    charmap) first_app kcharselect gucharmap ;;
+    magnify) kcm kcm_access ;;
+    osk) first_app onboard ;;
+    shutdown) qdbus6 org.kde.LogoutPrompt /LogoutPrompt promptShutDown >/dev/null 2>&1 ;;
+    logoff) qdbus6 org.kde.LogoutPrompt /LogoutPrompt promptLogout >/dev/null 2>&1 ;;
+    *)
+        # adres internetowy, ścieżka lub zwykłe polecenie
+        if [[ "$cmd" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*:// ]] || [[ "$cmd" =~ ^www\. ]]; then
+            [[ "$cmd" =~ ^www\. ]] && cmd="https://$cmd"
+            detach xdg-open "$cmd"
+        elif [ -e "${cmd/#\~/$HOME}" ]; then
+            target="${cmd/#\~/$HOME}"
+            if [ -d "$target" ]; then open_dir "$target"; else detach xdg-open "$target"; fi
+        elif command -v "${cmd%% *}" >/dev/null 2>&1; then
+            detach bash -c "$cmd"
+        else
+            not_found
+        fi
+        ;;
+esac
+exit 0

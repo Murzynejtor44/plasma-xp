@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Plasma XP" }],
+        "Category": "Application Launchers",
+        "Description": "Przycisk Start i menu Start w stylu Windows XP",
+        "Description[pl]": "Przycisk Start i menu Start w stylu Windows XP",
+        "Icon": "start-here-kde",
+        "Id": "org.plasmaxp.start",
+        "License": "GPL-2.0+",
+        "Name": "XP Start",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
+}

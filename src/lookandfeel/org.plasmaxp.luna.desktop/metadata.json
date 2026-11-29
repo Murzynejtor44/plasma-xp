@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "Plasma XP" }],
+        "Category": "",
+        "Description": "Windows XP (Luna) - kompletny wygląd: pasek zadań, menu Start, okna, kolory, ikony, kursory, dźwięki",
+        "Description[pl]": "Windows XP (Luna) - kompletny wygląd: pasek zadań, menu Start, okna, kolory, ikony, kursory, dźwięki",
+        "Id": "org.plasmaxp.luna.desktop",
+        "License": "GPL-2.0+",
+        "Name": "Windows XP (Luna)",
+        "Version": "1.0",
+        "Website": "https://github.com/"
+    },
+    "Keywords": "Desktop;Workspace;Appearance;Look and Feel;Windows;XP;Luna;Retro;",
+    "X-Plasma-APIVersion": "2"
+}
