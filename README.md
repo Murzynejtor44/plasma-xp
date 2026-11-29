@@ -1,16 +1,48 @@
-# Plasma XP: Windows XP dla KDE Plasma 6
+# Plasma XP
+
+**Plasma XP robi z pulpitu KDE Plasma 6 na Linuksie Windows XP.** Chodzi nie tylko o wygląd, ale też
+o to, jak się go używa: zielony przycisk start i menu Start jak w XP, pasek zadań, zegar w zasobniku,
+ekran logowania, okno „Wyłącz komputer”, dźwięki i tapeta Bliss. Jednym kliknięciem wyłączasz XP
+i wraca Twój zwykły pulpit.
 
 > Claude AI slop, vibecoded 100% for fun.
 
-Plasma XP zamienia pulpit KDE Plasma 6 (Wayland, testowane na KDE neon z Plasmą 6.8.1)
-w Windows XP z motywem Luna. Zmienia wszystko, co widać od włączenia komputera do jego wyłączenia.
+## Czym to się różni od motywów „Windows XP” ze sklepu KDE
+
+- **Motyw ze sklepu zmienia tylko kolory, ikony i ramki okien.** Pasek zadań, menu, ekran logowania
+  i blokady zostają z Plasmy, bo zwykły motyw nie może ich podmienić. W Plasma XP te części są napisane
+  od nowa, na wzór XP: menu Start z „Wszystkimi programami”, wyszukiwaniem i przypinaniem, pasek zadań
+  grupujący okna jak w XP (z Kaskadowo, Sąsiadująco i Win+M), zegar z kalendarzem, ekran powitalny przy
+  logowaniu, ekran blokady i okna wyłączania komputera.
+- **Oryginalne grafiki, ikony, kursory, dźwięki i czcionki z Windows XP**, a nie przerysowane podróbki.
+  Pobiera je instalator, w repozytorium ich nie ma.
+- **Włączasz i wyłączasz bez odinstalowania.** XP i zwykła Plasma mają osobno zapamiętane ustawienia,
+  więc po wyłączeniu XP wraca dokładnie Twój pulpit.
+
+## Jak to działa w skrócie
+
+Instalator kopiuje do Twojego katalogu domowego własny pulpit Plasmy z panelem XP, elementy paska
+(start, pasek zadań, zasobnik, zegar), ramki okien, kolory i ekrany. Oryginalne zasoby XP pobiera
+z projektu [xfce-winxp-tc](https://github.com/rozniak/xfce-winxp-tc) (ok. 115 MB). Przełącznik
+„Windows XP: włącz / wyłącz” zapisuje bieżące ustawienia i wczytuje ustawienia drugiego trybu.
+Z hasłem sudo (można pominąć) zmienia też ekran logowania (na SDDM z motywem XP) i ekran rozruchu.
+`./uninstall.sh` cofa wszystko.
+
+## Wymagania
+
+- KDE Plasma 6 na Waylandzie. Sprawdzane na KDE neon z Plasmą 6.8. X11 i inne dystrybucje są niesprawdzone.
+- Internet podczas instalacji (ok. 115 MB do pobrania).
+- sudo tylko do ekranu logowania i rozruchu (bez nich: `./install.sh --no-system`).
+- Python 3 i curl (w KDE neon i Ubuntu są od razu).
+
+## Co dokładnie się zmienia
 
 | Element | Co dostajesz |
 |---|---|
 | Rozruch | ekran Plymouth: czarne tło, falująca flaga, trzy niebieskie bloczki w ramce |
 | Logowanie | ekran powitalny XP w SDDM: kafelki kont, pole hasła z zieloną strzałką, dymek przy błędnym haśle i włączonym Caps Lock, „Wyłącz komputer” |
 | Po zalogowaniu | niebiesko-pomarańczowy ekran „witaj” |
-| Pasek zadań | zielony przycisk **start**, Szybkie uruchamianie, niebieskie przyciski okien (grupowanie, miganie), jasnoniebieski obszar powiadomień z zegarem |
+| Pasek zadań | zielony przycisk **start**, Szybkie uruchamianie, niebieskie przyciski okien (grupowanie jak w XP, miganie, strzałki ▲▼ przy nadmiarze okien, Kaskadowo / Sąsiadująco, Win+M), jasnoniebieski obszar powiadomień z zegarem (kliknięcie: kalendarz z sekundami, weekendami i świętami) |
 | Menu Start | nagłówek z obrazem konta, Internet / Poczta, najczęściej używane programy, „Wszystkie programy” z menu kaskadowymi, wyszukiwanie po wpisaniu tekstu, niebieska prawa kolumna (Moje dokumenty, Mój komputer, Panel sterowania, Uruchom…), Wyloguj / Wyłącz komputer |
 | Okna | dekoracja Luna w QML: gradientowy pasek tytułu, zaokrąglone rogi, Trebuchet MS z cieniem, przyciski minimalizuj/maksymalizuj/zamknij |
 | Kolory i czcionki | schemat Luna (#ECE9D8, zaznaczenie #316AC5, żółte podpowiedzi), Tahoma 8 pt, tytuły Trebuchet MS |
@@ -19,6 +51,15 @@ w Windows XP z motywem Luna. Zmienia wszystko, co widać od włączenia komputer
 | Reszta | oryginalne tapety (Bliss, Azul, Autumn i 17 innych), kursory, dźwięki, ikony Luna i czcionki z Windows XP, motyw GTK, „Wiersz polecenia”, okno „Uruchamianie” rozumiejące `notepad`, `calc`, `cmd`, `taskmgr`… |
 
 ## Instalacja
+
+Pobierz `plasma-xp-<wersja>.tar.gz` z [Releases](https://github.com/Murzynejtor44/plasma-xp/releases)
+i rozpakuj albo sklonuj repozytorium:
+
+```bash
+git clone https://github.com/Murzynejtor44/plasma-xp.git
+```
+
+Potem:
 
 ```bash
 cd plasma-xp
