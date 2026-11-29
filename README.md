@@ -3,7 +3,7 @@
 Plasma XP zmienia pulpit KDE Plasma 6 w Windows XP: menu Start, pasek zadań, zegar, ekran logowania,
 okno „Wyłącz komputer”, dźwięki i tapetę. Włącza się i wyłącza jednym kliknięciem.
 
-> Claude AI slop, vibecoded 100% for fun.
+> Claude AI slop, vibecoded 100% for fun (czyt. zrobione w całości przez Claude).
 
 **Czym różni się od motywów XP ze sklepu KDE:** motyw zmienia tylko kolory, ikony i ramki okien. Tu pasek,
 menu Start i ekrany są napisane od nowa i działają jak w XP, z oryginalnymi grafikami i dźwiękami XP.
