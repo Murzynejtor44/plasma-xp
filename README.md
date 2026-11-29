@@ -1,41 +1,20 @@
 # Plasma XP
 
-**Plasma XP robi z pulpitu KDE Plasma 6 na Linuksie Windows XP.** Chodzi nie tylko o wygląd, ale też
-o to, jak się go używa: zielony przycisk start i menu Start jak w XP, pasek zadań, zegar w zasobniku,
-ekran logowania, okno „Wyłącz komputer”, dźwięki i tapeta Bliss. Jednym kliknięciem wyłączasz XP
-i wraca Twój zwykły pulpit.
+Plasma XP zmienia pulpit KDE Plasma 6 w Windows XP: menu Start, pasek zadań, zegar, ekran logowania,
+okno „Wyłącz komputer”, dźwięki i tapetę. Włącza się i wyłącza jednym kliknięciem.
 
 > Claude AI slop, vibecoded 100% for fun.
 
-## Czym to się różni od motywów „Windows XP” ze sklepu KDE
+**Czym różni się od motywów XP ze sklepu KDE:** motyw zmienia tylko kolory, ikony i ramki okien. Tu pasek,
+menu Start i ekrany są napisane od nowa i działają jak w XP, z oryginalnymi grafikami i dźwiękami XP.
 
-- **Motyw ze sklepu zmienia tylko kolory, ikony i ramki okien.** Pasek zadań, menu, ekran logowania
-  i blokady zostają z Plasmy, bo zwykły motyw nie może ich podmienić. W Plasma XP te części są napisane
-  od nowa, na wzór XP: menu Start z „Wszystkimi programami”, wyszukiwaniem i przypinaniem, pasek zadań
-  grupujący okna jak w XP (z Kaskadowo, Sąsiadująco i Win+M), zegar z kalendarzem, ekran powitalny przy
-  logowaniu, ekran blokady i okna wyłączania komputera.
-- **Oryginalne grafiki, ikony, kursory, dźwięki i czcionki z Windows XP**, a nie przerysowane podróbki.
-  Pobiera je instalator, w repozytorium ich nie ma.
-- **Włączasz i wyłączasz bez odinstalowania.** XP i zwykła Plasma mają osobno zapamiętane ustawienia,
-  więc po wyłączeniu XP wraca dokładnie Twój pulpit.
+**Jak działa:** instalator kopiuje pliki do katalogu domowego i pobiera zasoby XP (ok. 115 MB). Przełącznik
+pamięta osobno ustawienia XP i Twojej zwykłej Plasmy.
 
-## Jak to działa w skrócie
+**Wymagania:** KDE Plasma 6 na Waylandzie (sprawdzane na KDE neon), internet przy instalacji, sudo tylko
+do ekranu logowania i rozruchu.
 
-Instalator kopiuje do Twojego katalogu domowego własny pulpit Plasmy z panelem XP, elementy paska
-(start, pasek zadań, zasobnik, zegar), ramki okien, kolory i ekrany. Oryginalne zasoby XP pobiera
-z projektu [xfce-winxp-tc](https://github.com/rozniak/xfce-winxp-tc) (ok. 115 MB). Przełącznik
-„Windows XP: włącz / wyłącz” zapisuje bieżące ustawienia i wczytuje ustawienia drugiego trybu.
-Z hasłem sudo (można pominąć) zmienia też ekran logowania (na SDDM z motywem XP) i ekran rozruchu.
-`./uninstall.sh` cofa wszystko.
-
-## Wymagania
-
-- KDE Plasma 6 na Waylandzie. Sprawdzane na KDE neon z Plasmą 6.8. X11 i inne dystrybucje są niesprawdzone.
-- Internet podczas instalacji (ok. 115 MB do pobrania).
-- sudo tylko do ekranu logowania i rozruchu (bez nich: `./install.sh --no-system`).
-- Python 3 i curl (w KDE neon i Ubuntu są od razu).
-
-## Co dokładnie się zmienia
+## Co się zmienia
 
 | Element | Co dostajesz |
 |---|---|
